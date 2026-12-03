@@ -6,7 +6,19 @@ Eric Chadwick and distributed by Khronos glTF-Sample-Assets.
 Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair
 License: https://creativecommons.org/publicdomain/zero/1.0/
 
-This offline asset is used only in debug builds. Its generic path allows replacing
+`model-centered.glb` is a recentered copy of the same CC0 source. Its pivot was
+moved to the bounding-box center with glTF-Transform 4.5.1:
+
+```sh
+npx --yes @gltf-transform/cli@4.5.1 center --pivot center model.glb model-centered.glb
+npx --yes @gltf-transform/cli@4.5.1 inspect model-centered.glb
+```
+
+`inspect` reports scene bounds `[-0.41328, -0.34312, -0.28513]` to
+`[0.41328, 0.34312, 0.28513]`, centered on zero. Dimensions and materials are unchanged.
+This variant exercises bottom alignment after a texture pass recenters a mesh.
+
+These offline assets are used only in debug builds. Its generic path allows replacing
 it with a Meshy-generated GLB once credits are available; update this credit then.
 
 # AR bench recording (`room.mp4`, not in git)

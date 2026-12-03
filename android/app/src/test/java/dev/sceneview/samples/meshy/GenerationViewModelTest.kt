@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import dev.sceneview.meshy.ClientHarness
 import dev.sceneview.meshy.MeshyClient
 import dev.sceneview.meshy.fixture
+import dev.sceneview.meshy.meshyJson
 import dev.sceneview.meshy.response
 import dev.sceneview.meshy.taskResponse
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,7 +112,8 @@ class GenerationViewModelTest {
                     as GenerationState.Ready
             collect.cancelAndJoin()
             assertEquals(GenerationState.Idle, states.first())
-            assertTrue(states.contains(GenerationState.Submitting))
+            assertTrue(states.contains(GenerationState.Submitting()))
+            assertTrue(states.contains(GenerationState.Submitting(previewFile = preview.previewFile)))
             val generating = states.filterIsInstance<GenerationState.Generating>()
             assertEquals(
                 listOf(GenerationStage.Preview, GenerationStage.Refine),
@@ -257,6 +261,133 @@ class GenerationViewModelTest {
             vm.retry()
             vm.addTextures()
             assertEquals(4, h.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `402 while creating textures preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(createCode = 402)
+    }
+
+    @Test
+    fun `429 pending task limit preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(createCode = 429)
+    }
+
+    @Test
+    fun `400 while creating textures preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(createCode = 400)
+    }
+
+    @Test
+    fun `401 while creating textures preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(createCode = 401)
+    }
+
+    @Test
+    fun `FAILED retexture preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(finalStatus = "FAILED")
+    }
+
+    @Test
+    fun `CANCELED retexture preserves the paid preview for an explicit retry`() = runBlocking {
+        checkTextureRecovery(finalStatus = "CANCELED")
+    }
+
+    @Test
+    fun `FAILED retexture after resuming preserves the paid preview`() = runBlocking {
+        checkTextureRecovery(finalStatus = "FAILED", resumeRead = true)
+    }
+
+    private suspend fun checkTextureRecovery(
+        createCode: Int? = null,
+        finalStatus: String = "FAILED",
+        resumeRead: Boolean = false,
+    ) {
+        ClientHarness().use { h ->
+            h.server.enqueue(response(body = taskResponse(status = "PENDING", id = "preview"), code = 202))
+            h.server.enqueue(response(body = taskResponse(
+                status = "SUCCEEDED",
+                id = "preview",
+                glb = h.server.url("/preview.glb").toString(),
+            )))
+            h.server.enqueue(response(body = "glTFpreview"))
+            if (createCode != null) {
+                val code = when (createCode) {
+                    401 -> "api_key_invalid"
+                    402 -> "insufficient_credits"
+                    429 -> "pending_task_limit_reached"
+                    else -> "input_task_expired"
+                }
+                h.server.enqueue(response(
+                    body = """{"code":"$code","message":"Texture rejected."}""",
+                    code = createCode,
+                ))
+            } else {
+                h.server.enqueue(response(
+                    body = taskResponse(status = "PENDING", id = "refine"),
+                    code = 202,
+                ))
+                if (resumeRead) repeat(4) { h.server.enqueue(response(body = "{}", code = 503)) }
+                h.server.enqueue(response(body = taskResponse(status = finalStatus, id = "refine")))
+            }
+            val vm = viewModel(h = h)
+            vm.generateText(prompt = "a chair")
+            val preview = withTimeout(timeMillis = 10_000) {
+                vm.state.first { it is GenerationState.PreviewReady }
+            } as GenerationState.PreviewReady
+            vm.addTextures()
+            if (resumeRead) {
+                val error = withTimeout(timeMillis = 10_000) {
+                    vm.state.first { it is GenerationState.Error }
+                } as GenerationState.Error
+                assertTrue(error.retryable)
+                vm.retry()
+            }
+            val recovered = withTimeout(timeMillis = 10_000) {
+                vm.state.first { it is GenerationState.PreviewReady && it.error != null }
+            } as GenerationState.PreviewReady
+            assertEquals(preview.previewFile, recovered.previewFile)
+            assertEquals("glTFpreview", recovered.previewFile.readText())
+            assertEquals(preview.previewId, recovered.previewId)
+            assertEquals(preview.texturePrompt, recovered.texturePrompt)
+            val expectedMessage = when (createCode) {
+                402 -> "Check your Meshy credits, monthly limit and paid plan."
+                429 -> "Too many tasks are queued. Wait for one to finish."
+                400 -> "Texture rejected."
+                401 -> "Authentication failed. Check the proxy's key and app token."
+                else -> if (finalStatus == "CANCELED") "Task was canceled." else "No clear object found."
+            }
+            assertEquals(expectedMessage, recovered.error)
+            val countBeforeRetry = h.server.requestCount
+            vm.retry()
+            assertEquals(recovered, vm.state.value)
+            assertEquals(countBeforeRetry, h.server.requestCount)
+
+            // Only another explicit Add textures action spends credits; geometry is never recreated.
+            h.server.enqueue(response(
+                body = taskResponse(status = "PENDING", id = "refine-retry"),
+                code = 202,
+            ))
+            h.server.enqueue(response(body = taskResponse(
+                status = "SUCCEEDED",
+                id = "refine-retry",
+                glb = h.server.url("/refine.glb").toString(),
+            )))
+            h.server.enqueue(response(body = "glTFtextured"))
+            vm.addTextures()
+            withTimeout(timeMillis = 10_000) { vm.state.first { it is GenerationState.Ready } }
+            val requests = List(h.server.requestCount) { h.server.takeRequest() }
+            assertEquals(1, requests.count { it.target == "/openapi/v2/text-to-3d" })
+            val creates = requests.filter { it.target == "/openapi/v2/retexture" }
+            assertEquals(2, creates.size)
+            creates.forEach { request ->
+                assertEquals(
+                    "preview",
+                    meshyJson.parseToJsonElement(request.body!!.utf8())
+                        .jsonObject.getValue("input_task_id").jsonPrimitive.content,
+                )
+            }
         }
     }
 

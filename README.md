@@ -31,9 +31,18 @@ CI never calls Meshy or spends credits.
 
 ## Run locally
 
-Requires JDK 21, Android SDK 37 and Node 22.14 or newer. The client also works on
-Node 20+. AR requires an ARCore-compatible device; the 3D viewer works without ARCore.
-The pinned toolchain is in `android/gradle/libs.versions.toml` and the Gradle wrapper.
+Use JDK **21** (the Kotlin toolchain and CI version), Android SDK **37**, and
+**Android Studio Rabbit 2 (2026.2.2)** or newer with AGP 9.5 support. The project
+pins AGP **9.5.2** and Gradle in `android/gradle/libs.versions.toml` and the wrapper.
+See Google's [Studio/AGP compatibility table](https://developer.android.com/build/releases/about-agp).
+
+| Folder | Node requirement |
+| --- | --- |
+| `proxy/` | Node 22.12+ on the 22 line, 24.x or 26+ for Wrangler and Vitest |
+| `meshy-client-ts/` | Same Node versions for development/tests (Vitest); Node 20+ for the built client |
+
+CI uses JDK 21 and Node 22 for both folders. The TypeScript client has no runtime
+dependencies. AR requires an ARCore-compatible device; the 3D viewer works without ARCore.
 
 1. Start the mock proxy, without an account or credits:
 
@@ -105,24 +114,36 @@ the ViewModel enters `PreviewReady` and displays the untextured mesh in the 3D v
 successful `input_task_id` and original prompt. **Discard** returns to Idle without
 spending anything more. There is no deprecated `mode: preview/refine`.
 The preview remains viewable while refinement runs and is replaced by the textured
-GLB on completion. **Place in AR** is available only for the textured model.
+GLB on completion. A rejected texture POST (including 402 or 429) or a final
+FAILED/CANCELED texture task returns to the same `PreviewReady`, with its error
+above **Add textures**. Retrying textures requires another explicit tap and reuses
+the paid preview; it never creates another geometry task. A network failure during
+the create POST remains non-retryable because the texture task may already exist.
+**Place in AR** is available only for the textured model.
 The UI shows progress, an available thumbnail and actionable errors.
 
 Mobile defaults are documented once per language in
 [`MeshyModels.kt`](android/meshy-client/src/main/kotlin/dev/sceneview/meshy/MeshyModels.kt)
-and [`models.ts`](meshy-client-ts/src/models.ts): 30,000 target remeshed faces,
+and [`models.ts`](meshy-client-ts/src/models.ts): fixed `meshy-t2.5` Smart Topology
+geometry and 30,000 target triangles (the T2.5 maximum),
 2K textures, `auto_size: true`, `origin_at: bottom`, `texture_model: meshy-7`, PBR
 on for refinement, automatic UVs and GLB output only. Plain request data classes
 and TypeScript interfaces let direct server callers override every option.
 The sample proxy enforces the exported `TEXT_PREVIEW_DEFAULTS` and `REFINE_DEFAULTS`
-from TypeScript instead of trusting client-supplied options.
+from TypeScript instead of trusting client-supplied options: for a preview it keeps
+only the prompt. Kotlin defaults apply to servers calling Meshy directly with that client.
+Meshy model docs say Smart Topology ignores `should_remesh`, so neither client sends it.
+The fixed model name keeps results stable when `latest` changes; `meshy-7` remains
+the texture model because it supports both text prompts and PBR with every `ai_model`.
 
 Both clients honor `Retry-After`, including before the first poll, default to five
 seconds and stop after ten minutes per task. Reads and downloads retry transient
 network/5xx errors three times with 1/2/4-second backoff. Creates are never retried:
 a lost create response may still mean a billed task. Check the Meshy dashboard
 before generating again. Resume task retries known task reads and downloads.
-**Stop waiting** cancels local polling. If the last known task status is `PENDING`,
+**Stop waiting** is hidden during `Submitting` (both create POSTs), before a task ID
+is known. It appears during `Generating` and cancels local polling.
+If the last known task status is `PENDING`,
 it also attempts `DELETE /openapi/v2/tasks/:id`: Meshy refunds credits when the task
 is still pending. If a worker has started it, Meshy returns 409 and no refund is
 promised. Deletion errors are logged and ignored; deletion is never retried.
@@ -202,8 +223,8 @@ export default {
 
 ```sh
 cd android
-df -h /  # Stop under 9 GiB free before every Gradle build.
-./gradlew --no-daemon :meshy-client:test :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+df -h /  # Stop under 10 GiB free before every Gradle build.
+./gradlew --no-daemon :meshy-client:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 cd ../proxy
 npm ci && npm test && npx tsc --noEmit
@@ -215,7 +236,8 @@ Client tests cover exact requests, overridable defaults, task states, error type
 Retry-After, virtual time, deadlines, retries, cancellation and credential-free
 signed downloads. Kotlin additionally verifies atomic disk caching; TypeScript
 returns bytes for caller-managed storage. App tests cover ViewModel transitions,
-preview review, explicit texture creation, discard, recovery and best-effort
+preview review, 402/429 texture recovery, FAILED/CANCELED recovery, safe bench paths,
+explicit texture creation, discard, recovery and best-effort
 queued-task deletion. Both clients test empty-body deletion, conflicts and 429
 messages selected by code. Proxy tests cover routing, limits, tokens, key injection,
 body rebuilding, validation, missing configuration, deletion and mock success/failure.
@@ -255,8 +277,15 @@ Sheen Chair is a temporary stand-in for a future Meshy-generated GLB; replacemen
 requires changing only that file and its credit. The activity and asset are absent
 from release source sets. It never constructs a Meshy client.
 
+`bench/model-centered.glb` is a recentered copy of the same chair, with its pivot at
+the bounding-box center. It exercises `centerOrigin` when the source base is below
+its pivot, as can happen after Retexture. The optional `model` intent extra accepts
+only GLB filenames directly under `bench/`; other paths are rejected. The default stays
+`bench/model.glb` and CI is unchanged.
+Run the centered variant by hand: `adb shell am start -n dev.sceneview.samples.meshy/.ArBenchActivity --es model bench/model-centered.glb`.
+
 `MeshyArBench` logs once per second: session state, tracked horizontal plane count,
-placed yes/no and model height in meters. The
+placed yes/no, model height in meters and `model=<path>`. The
 [`ar-bench.sh`](tools/ci/ar-bench.sh) custom command replaces the default launch
 check so `pass` requires a live process and a final tracking/placed heartbeat.
 It holds 60 seconds for rendering at roughly one frame per second, captures
@@ -276,15 +305,17 @@ and visual quality on physical hardware before shipping. See the action's
 
 ## Credits and production
 
-| Operation with standard `latest` geometry | API credits |
+| Operation with fixed `meshy-t2.5` Smart Topology geometry | API credits |
 | --- | ---: |
-| Text mesh preview | 20 |
+| Text mesh preview | 5 |
 | Retexture at 2K with PBR | 10 |
-| Preview + refine | 30 |
+| Preview + refine | 15 |
 | Mock mode / CI | 0 |
 
 Source: [Meshy API pricing](https://docs.meshy.ai/api/pricing), checked December 3,
-2026. Prices can change, and `latest` can resolve to a newer geometry model.
+2026, and [Meshy model docs](https://docs.meshy.ai/api/v2/models.md).
+The default path costs **5 + 10 = 15 credits**. Prices can change; geometry uses a
+fixed model name rather than the moving `latest` alias.
 
 Use real user authentication or Play Integrity and enforce per-user quotas.
 `APP_TOKEN` only limits casual abuse because an APK can be inspected. Configure
@@ -292,10 +323,12 @@ Meshy's per-key monthly credit limit and IP allowlist; a Worker needs controlled
 egress for a fixed IP allowlist. Body rebuilding locks each request to the mobile
 options, but repeated valid requests can still spend credits; enforce quotas too.
 
-Meshy keeps generated files for **at most three days** on standard accounts, and
-signed URLs expire. Download successful results immediately and **keep your own
-copy**; reading the task again does not renew the signed URL. Enterprise retention
-is an exception. See [asset retention](https://docs.meshy.ai/api/v2/asset-retention.md).
+Meshy keeps API outputs for **at most three days** (except Enterprise). Signed URLs
+expire at `expires_at`, which is always null on Text to 3D tasks: **keep your own
+copy**. Null does not mean indefinite retention. Download successful results
+immediately; reading the task again does not renew the signed URL. Retexturing a
+preview older than three days fails with `input_task_expired` (except Enterprise).
+See [asset retention](https://docs.meshy.ai/api/v2/asset-retention.md).
 The sample caches GLBs under `cacheDir/models/<taskId>.glb`; Android can evict them.
 Production apps should manage durable storage and retain task IDs across process
 death. This sample's ViewModel survives activity recreation, not process death.

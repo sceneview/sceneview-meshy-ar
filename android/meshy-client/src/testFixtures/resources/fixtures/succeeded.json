@@ -4,7 +4,10 @@
   "status": "SUCCEEDED",
   "progress": 100,
   "input": {
-    "prompt": "a wooden chair"
+    "prompt": "a wooden chair",
+    "should_texture": false,
+    "ai_model": "meshy-t2.5",
+    "target_polycount": 30000
   },
   "output": {
     "model_urls": {

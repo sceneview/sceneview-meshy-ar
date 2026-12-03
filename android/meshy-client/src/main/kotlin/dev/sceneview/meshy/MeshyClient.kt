@@ -160,10 +160,10 @@ class MeshyClient(
     }
 
     /**
-     * Download atomically to the caller's [target], reusing a file with valid glTF magic. Meshy
-     * keeps API outputs for at most three days (except Enterprise) and signed URLs expire at
-     * `expires_at`: keep your own copy. No API credentials are sent to storage. The caller owns
-     * cache eviction and file naming.
+     * Meshy keeps API outputs for at most three days (except Enterprise). Signed URLs expire at
+     * `expires_at`, which is always null on Text to 3D tasks: keep your own copy.
+     * Download atomically to the caller's [target], reusing a file with valid glTF magic.
+     * No API credentials are sent to storage. The caller owns cache eviction and file naming.
      */
     suspend fun downloadGlb(task: MeshyTask, target: File): File =
         withContext(Dispatchers.IO) {

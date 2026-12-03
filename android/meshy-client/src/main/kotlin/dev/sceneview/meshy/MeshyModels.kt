@@ -16,11 +16,14 @@ val meshyJson = Json {
     encodeDefaults = true
 }
 
+/** Meshy model docs: fixed Smart Topology geometry for a mobile face-count budget. */
+const val MOBILE_GEOMETRY_MODEL = "meshy-t2.5"
+
 /** Mobile defaults shared by all request classes; the face count is a target, not a guarantee. */
 const val MOBILE_POLYCOUNT = 30_000
 /** Keep texture memory modest on phones. */
 const val MOBILE_TEXTURE_RESOLUTION = "2k"
-/** Generate PBR maps with Meshy 7. */
+/** Meshy model docs: Meshy 7 supports a text prompt and PBR with every geometry model. */
 const val MOBILE_TEXTURE_MODEL = "meshy-7"
 /** Estimate dimensions in meters. */
 const val MOBILE_AUTO_SIZE = true
@@ -29,22 +32,28 @@ const val MOBILE_ORIGIN_AT = "bottom"
 /** Include normal, roughness and metallic maps. */
 const val MOBILE_ENABLE_PBR = true
 
-/** Untextured mesh request; override any mobile default for your use case. */
+/**
+ * Untextured mesh request. Meshy model docs: Smart Topology targets up to 30,000 triangles
+ * directly and ignores should_remesh. Override mobile defaults for your use case.
+ * Through this sample's proxy, Meshy receives the TypeScript defaults from meshy-client-ts:
+ * the proxy keeps only the prompt. Kotlin defaults apply when a server calls Meshy directly
+ * with this client.
+ */
 @Serializable
 data class TextPreviewRequest(
     val prompt: String,
     @SerialName("should_texture") val shouldTexture: Boolean = false,
-    @SerialName("ai_model") val aiModel: String = "latest",
+    @SerialName("ai_model") val aiModel: String = MOBILE_GEOMETRY_MODEL,
     @SerialName("auto_size") val autoSize: Boolean = MOBILE_AUTO_SIZE,
     @SerialName("origin_at") val originAt: String = MOBILE_ORIGIN_AT,
     @SerialName("target_formats") val targetFormats: List<String> = listOf("glb"),
-    @SerialName("should_remesh") val shouldRemesh: Boolean = true,
     @SerialName("target_polycount") val targetPolycount: Int = MOBILE_POLYCOUNT,
 )
 
 /**
  * PBR texture request for a successful preview. Meshy Retexture docs: with input_task_id and
  * kept UVs, the mesh keeps its size and position. Otherwise it keeps its size and Meshy centers it.
+ * A preview older than three days fails Retexture with input_task_expired (except Enterprise).
  */
 @Serializable
 data class RefineRequest(

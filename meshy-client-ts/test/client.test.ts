@@ -58,11 +58,10 @@ describe("requests", () => {
     expect(JSON.parse(init?.body as string)).toEqual({
       prompt: "a wooden chair",
       should_texture: false,
-      ai_model: "latest",
+      ai_model: "meshy-t2.5",
       auto_size: true,
       origin_at: "bottom",
       target_formats: ["glb"],
-      should_remesh: true,
       target_polycount: 30000,
     });
   });

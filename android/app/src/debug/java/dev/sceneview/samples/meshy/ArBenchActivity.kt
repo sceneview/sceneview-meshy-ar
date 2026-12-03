@@ -57,7 +57,8 @@ import kotlinx.coroutines.withContext
 class ArBenchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { ArBenchScene() } }
+        val model = benchModelPath(model = intent.getStringExtra("model"))
+        setContent { MaterialTheme { ArBenchScene(model = model) } }
     }
 }
 
@@ -85,10 +86,10 @@ private class BenchState {
 }
 
 @Composable
-private fun ArBenchScene() {
+private fun ArBenchScene(model: String) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
-    val loaded = rememberModelLoadState(modelLoader = loader, fileLocation = "bench/model.glb")
+    val loaded = rememberModelLoadState(modelLoader = loader, fileLocation = model)
     val instance = (loaded as? ModelLoadState.Ready)?.instance
     val state = remember { BenchState() }
     val context = LocalContext.current
@@ -105,7 +106,7 @@ private fun ArBenchScene() {
             Log.i(
                 "MeshyArBench",
                 "replay=${state.replay} session=${state.session} planes=${state.planes} " +
-                    "placed=${if (placed) "yes" else "no"} height_m=${state.height}",
+                    "placed=${if (placed) "yes" else "no"} height_m=${state.height} model=$model",
             )
             delay(1000)
         }

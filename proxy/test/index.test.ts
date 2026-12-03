@@ -118,7 +118,11 @@ describe("offline mock", () => {
     expect(initial.input).toEqual(type === "text-to-3d"
       ? { ...TEXT_PREVIEW_DEFAULTS, prompt: "a chair" }
       : { ...REFINE_DEFAULTS, input_task_id: "preview-123", texture_prompt: "a chair" });
-    if (type === "text-to-3d") expect(initial.result).toBe(initial.id);
+    if (type === "text-to-3d") {
+      expect(initial.result).toBe(initial.id);
+      expect(initial.input).toMatchObject({ ai_model: "meshy-t2.5", target_polycount: 30000 });
+      expect(initial.input).not.toHaveProperty("should_remesh");
+    }
     vi.advanceTimersByTime(4000);
     const midway = (await (
       await worker.fetch(request(`/openapi/v2/tasks/${initial.id}`), env)
@@ -194,6 +198,7 @@ describe("configuration and request rebuilding", () => {
     const input = {
       prompt: "a chair", input_task_id: "preview-123", texture_prompt: "walnut",
       texture_resolution: "8k", target_formats: ["usdz"], should_texture: true,
+      ai_model: "meshy-7.1", should_remesh: true,
       target_polycount: 300000, auto_size: false, uv_mode: "preserve",
       model_url: "https://example.com/model.glb", texture_model: "meshy-n1", extra: "ignored",
     };

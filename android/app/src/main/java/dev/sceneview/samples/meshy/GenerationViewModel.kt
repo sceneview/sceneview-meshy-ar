@@ -24,7 +24,7 @@ enum class GenerationStage {
 sealed interface GenerationState {
     data object Idle : GenerationState
 
-    data object Submitting : GenerationState
+    data class Submitting(val previewFile: File? = null) : GenerationState
 
     data class Generating(
         val stage: GenerationStage,
@@ -37,6 +37,7 @@ sealed interface GenerationState {
         val previewFile: File,
         val previewId: String,
         val texturePrompt: String,
+        val error: String? = null,
     ) : GenerationState
 
     data class Ready(val glbFile: File, val heightMeters: Float? = null) : GenerationState
@@ -58,7 +59,7 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
         previewFile = null
         lastKnownTask = null
         resumeTask = null
-        mutableState.value = GenerationState.Submitting
+        mutableState.value = GenerationState.Submitting()
         val preview = client.createTextPreview(prompt)
         finishPreview(preview = preview, prompt = prompt)
     }
@@ -87,16 +88,19 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
             // Clear recovery before the billable POST: its response can be lost after creation.
             resumeTask = null
             lastKnownTask = null
-            mutableState.value = GenerationState.Generating(
-                stage = GenerationStage.Refine,
-                progress = 0,
-                previewFile = preview.previewFile,
-            )
-            val refine = client.createRefine(
-                previewId = preview.previewId,
-                texturePrompt = preview.texturePrompt,
-            )
-            finishModel(task = refine, stage = GenerationStage.Refine)
+            mutableState.value = GenerationState.Submitting(previewFile = preview.previewFile)
+            val refine = try {
+                client.createRefine(
+                    previewId = preview.previewId,
+                    texturePrompt = preview.texturePrompt,
+                )
+            } catch (error: MeshyException) {
+                // A Network failure can hide an accepted, billed task. Never recreate it blindly.
+                if (error is MeshyException.Network) throw error
+                restorePreview(preview = preview, error = error)
+                return@start
+            }
+            finishModel(task = refine, preview = preview)
         }
     }
 
@@ -105,16 +109,26 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
         if (mutableState.value is GenerationState.PreviewReady) cancel()
     }
 
-    private suspend fun finishModel(task: MeshyTask, stage: GenerationStage) {
-        resumeTask = { finishModel(task = task, stage = stage) }
-        val completed = waitFor(task = task, stage = stage)
-        val file =
-            client.downloadGlb(
+    private fun restorePreview(preview: GenerationState.PreviewReady, error: MeshyException) {
+        resumeTask = null
+        lastKnownTask = null
+        mutableState.value = preview.copy(error = error.message)
+    }
+
+    private suspend fun finishModel(task: MeshyTask, preview: GenerationState.PreviewReady) {
+        resumeTask = { finishModel(task = task, preview = preview) }
+        try {
+            val completed = waitFor(task = task, stage = GenerationStage.Refine)
+            val file = client.downloadGlb(
                 task = completed,
                 target = File(cacheDir, "models/${completed.id}.glb"),
             )
-        resumeTask = null
-        mutableState.value = GenerationState.Ready(file)
+            resumeTask = null
+            mutableState.value = GenerationState.Ready(glbFile = file)
+        } catch (error: MeshyException.TaskFailed) {
+            // FAILED and CANCELED are final, including when observed after resuming a task.
+            restorePreview(preview = preview, error = error)
+        }
     }
 
     private suspend fun waitFor(task: MeshyTask, stage: GenerationStage): MeshyTask {

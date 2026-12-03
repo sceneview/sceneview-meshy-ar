@@ -146,7 +146,10 @@ export default {
   },
 };
 
-/** Rebuild paid requests from the allowed input fields and the shared mobile defaults. */
+/**
+ * Rebuild paid requests (including mock requests) from the shared TypeScript defaults.
+ * Meshy model docs: use fixed Smart Topology geometry for the mobile face-count budget.
+ */
 function rebuildBody(route: string, bytes: Uint8Array): Record<string, unknown> | Response {
   let input: Record<string, unknown>;
   try {

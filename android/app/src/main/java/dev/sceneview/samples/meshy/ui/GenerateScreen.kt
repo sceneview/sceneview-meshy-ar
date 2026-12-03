@@ -57,6 +57,7 @@ fun GenerateScreen(
         when (state) {
             is GenerationState.Ready -> state.glbFile
             is GenerationState.PreviewReady -> state.previewFile
+            is GenerationState.Submitting -> state.previewFile
             is GenerationState.Generating -> state.previewFile
             is GenerationState.Error -> state.previewFile
             else -> null
@@ -93,10 +94,15 @@ fun GenerateScreen(
         GenerationProgress(state = state, onRetry = viewModel::retry)
         if (state is GenerationState.PreviewReady) {
             Text("Review the untextured mesh. Adding textures spends additional Meshy credits.")
+            state.error?.let { message ->
+                Text(text = message, color = MaterialTheme.colorScheme.error)
+            }
             Button(onClick = viewModel::addTextures) { Text("Add textures") }
             OutlinedButton(onClick = viewModel::discard) { Text("Discard") }
         }
-        if (busy) TextButton(onClick = viewModel::cancel) { Text("Stop waiting") }
+        if (state is GenerationState.Generating) {
+            TextButton(onClick = viewModel::cancel) { Text("Stop waiting") }
+        }
         file?.let { modelFile ->
             ModelPreview(
                 file = modelFile,
@@ -116,7 +122,7 @@ fun GenerateScreen(
 @Composable
 private fun GenerationProgress(state: GenerationState, onRetry: () -> Unit) {
     when (state) {
-        GenerationState.Submitting -> {
+        is GenerationState.Submitting -> {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("Preparing and submitting…")
         }

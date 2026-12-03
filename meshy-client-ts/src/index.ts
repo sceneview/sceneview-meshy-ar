@@ -151,8 +151,8 @@ export class MeshyClient {
   }
 
   /**
-   * Meshy keeps API outputs for at most three days (except Enterprise) and signed URLs expire at
-   * `expires_at`: keep your own copy.
+   * Meshy keeps API outputs for at most three days (except Enterprise). Signed URLs expire at
+   * `expires_at`, which is always null on Text to 3D tasks: keep your own copy.
    * Uses no API headers, Authorization or cookies. The caller owns persistence/caching.
    */
   async downloadGlb(task: MeshyTask, signal?: AbortSignal): Promise<ArrayBuffer> {
