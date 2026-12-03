@@ -9,3 +9,9 @@ proxy/node_modules/
 proxy/.wrangler/
 proxy/.dev.vars
 *.log
+proxy/.dev.vars.*
+!proxy/.dev.vars.example
+*.jks
+*.keystore
+.env
+.env.*
