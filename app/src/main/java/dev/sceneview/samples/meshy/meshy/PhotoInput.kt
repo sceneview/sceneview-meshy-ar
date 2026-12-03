@@ -4,7 +4,8 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
+import androidx.core.graphics.scale
 import android.net.Uri
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -52,7 +53,7 @@ fun preparePhoto(resolver: ContentResolver, uri: Uri): String {
         replace(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true))
         val (width, height) = photoSize(bitmap.width, bitmap.height)
         require(minOf(width, height) >= 32) { "Use a photo with at least 32 pixels on each side after resizing." }
-        replace(Bitmap.createScaledBitmap(bitmap, width, height, true))
+        replace(bitmap.scale(width, height))
         return ByteArrayOutputStream().use { output ->
             check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) { "Cannot encode this photo." }
             jpegDataUri(output.toByteArray())

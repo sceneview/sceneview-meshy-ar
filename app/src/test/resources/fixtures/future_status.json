@@ -1,0 +1,13 @@
+{
+  "id": "task-123",
+  "type": "text-to-3d",
+  "status": "FUTURE_STATUS",
+  "progress": 10,
+  "input": {
+    "prompt": "a wooden chair"
+  },
+  "output": null,
+  "task_error": null,
+  "created_at": 1800000000000,
+  "unknown_future_field": true
+}

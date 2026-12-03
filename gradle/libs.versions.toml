@@ -11,6 +11,7 @@ sceneview = "4.79.0"
 coil = "3.3.0"
 
 [libraries]
+androidx-exif = { module = "androidx.exifinterface:exifinterface", version = "1.4.2" }
 sceneview-ar = { module = "io.github.sceneview:arsceneview", version.ref = "sceneview" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose" }
 compose-material3 = { module = "androidx.compose.material3:material3" }

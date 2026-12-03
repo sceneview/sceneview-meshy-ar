@@ -1,0 +1,18 @@
+{
+  "id": "task-123",
+  "type": "text-to-3d",
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "input": {
+    "prompt": "a wooden chair"
+  },
+  "output": {
+    "model_urls": {
+      "glb": "http://localhost/model.glb"
+    },
+    "thumbnail_url": "https://example.com/thumb.png"
+  },
+  "task_error": null,
+  "created_at": 1800000000000,
+  "unknown_future_field": true
+}

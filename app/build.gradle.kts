@@ -44,6 +44,7 @@ android {
 
 dependencies {
     implementation(libs.sceneview.ar)
+    implementation(libs.androidx.exif)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(platform(libs.compose.bom))

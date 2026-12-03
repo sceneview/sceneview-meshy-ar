@@ -1,0 +1,18 @@
+{
+  "id": "task-123",
+  "type": "text-to-3d",
+  "status": "FAILED",
+  "progress": 50,
+  "input": {
+    "prompt": "a wooden chair"
+  },
+  "output": null,
+  "task_error": {
+    "type": "invalid_input",
+    "code": "invalid_input",
+    "message": "No clear object found.",
+    "doc_url": null
+  },
+  "created_at": 1800000000000,
+  "unknown_future_field": true
+}

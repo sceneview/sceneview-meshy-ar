@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <application android:allowBackup="false" android:label="SceneView × Meshy"
+    <application android:allowBackup="false" android:icon="@drawable/ic_launcher" android:label="SceneView × Meshy"
         android:theme="@style/Theme.Meshy" android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true">
         <meta-data android:name="com.google.ar.core" android:value="optional" />
