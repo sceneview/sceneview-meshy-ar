@@ -18,7 +18,14 @@ if ! timeout 20 adb shell am start -W -n "$LAUNCH_ACTIVITY" > "$AR_OUT/launch.tx
   exit 1
 fi
 # At ~1 fps, keep the full hold even if an anchor appears early, so the final frame can render.
-sleep "$HOLD_SECONDS"
+# The replayed camera moves through the room: two earlier frames show the same anchored model
+# from other viewpoints. A slow capture must not fail the bench.
+third=$((HOLD_SECONDS / 3))
+sleep "$third"
+timeout 30 adb exec-out screencap -p > "$AR_OUT/view-1.png" || true
+sleep "$third"
+timeout 30 adb exec-out screencap -p > "$AR_OUT/view-2.png" || true
+sleep "$((HOLD_SECONDS - 2 * third))"
 # A slow emulator can hit these timeouts: keep going and judge what was captured.
 timeout 60 adb logcat -d -v threadtime > "$AR_OUT/logcat.txt" || true
 timeout 30 adb exec-out screencap -p > "$AR_OUT/last-frame.png" || true

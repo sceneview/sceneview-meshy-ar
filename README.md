@@ -258,8 +258,9 @@ from release source sets. It never constructs a Meshy client.
 placed yes/no and model height in meters. The
 [`ar-bench.sh`](tools/ci/ar-bench.sh) custom command replaces the default launch
 check so `pass` requires a live process and a final tracking/placed heartbeat.
-It holds 45 seconds for rendering at roughly one frame per second, then captures
-`last-frame.png` and `logcat.txt`. Inspect the `meshy-ar-bench` artifact: a green
+It holds 60 seconds for rendering at roughly one frame per second, captures
+`view-1.png` and `view-2.png` along the way, then `last-frame.png` and `logcat.txt`.
+The bench draws the model's contact shadow and prints its measured height on screen. Inspect the `meshy-ar-bench` artifact: a green
 counter does not prove that the rendered object looks correct. App/placement
 failures are `fail`; the action classifies emulator, camera, ARCore and installation
 problems as `infra`, retries infrastructure once and reports unmeasured if it persists.

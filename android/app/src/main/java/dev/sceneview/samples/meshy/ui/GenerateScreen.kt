@@ -1,5 +1,6 @@
 package dev.sceneview.samples.meshy.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -80,11 +82,13 @@ fun GenerateScreen(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = { viewModel.generateText(prompt.trim()) },
-            enabled = !busy && state !is GenerationState.PreviewReady && prompt.isNotBlank(),
-        ) {
-            Text("Generate")
+        val canGenerate = !busy && state !is GenerationState.PreviewReady && prompt.isNotBlank()
+        val onGenerate = { viewModel.generateText(prompt.trim()) }
+        // One filled button per screen: once a model is shown, its next step is the primary one.
+        if (file == null) {
+            Button(onClick = onGenerate, enabled = canGenerate) { Text("Generate") }
+        } else {
+            OutlinedButton(onClick = onGenerate, enabled = canGenerate) { Text("Generate") }
         }
         GenerationProgress(state = state, onRetry = viewModel::retry)
         if (state is GenerationState.PreviewReady) {
@@ -164,15 +168,24 @@ private fun ModelPreview(
     val instance = (loaded as? ModelLoadState.Ready)?.instance
     val height = instance?.model?.restPoseBoundingBox?.halfExtent?.get(1)?.times(2)
     LaunchedEffect(key1 = file, key2 = height) { height?.let(onHeight) }
-    Box(Modifier.fillMaxWidth().height(300.dp)) {
+    Box(
+        Modifier.fillMaxWidth()
+            .height(300.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
         // SceneView's default environment provides IBL lighting; fit the camera, not the mesh.
+        // A translucent view lets the card color show instead of a black background.
         SceneView(
             modifier = Modifier.fillMaxSize(),
             engine = engine,
             modelLoader = loader,
+            isOpaque = false,
             autoFitContent = true,
         ) {
-            instance?.let { ModelNode(modelInstance = it) }
+            instance?.let { model ->
+                ModelNode(modelInstance = model) { FloorContactShadow(model = model) }
+            }
         }
         when (loaded) {
             is ModelLoadState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -185,11 +198,9 @@ private fun ModelPreview(
         }
     }
     height?.let { Text(String.format(Locale.US, "Estimated height: %.2f m", it)) }
-    Button(
-        onClick = onPlace,
-        enabled = canPlace && instance != null,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text("Place in AR")
+    if (canPlace) {
+        Button(onClick = onPlace, enabled = instance != null, modifier = Modifier.fillMaxWidth()) {
+            Text("Place in AR")
+        }
     }
 }

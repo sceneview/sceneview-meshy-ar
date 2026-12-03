@@ -73,6 +73,6 @@ jobs:
           package: dev.sceneview.samples.meshy
           launch-activity: dev.sceneview.samples.meshy/.ArBenchActivity
           api-level: '30'
-          hold-seconds: '45'
+          hold-seconds: '60'
           command: bash "$GITHUB_WORKSPACE/tools/ci/ar-bench.sh"
           artifact-name: meshy-ar-bench

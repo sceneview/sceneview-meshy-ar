@@ -7,24 +7,30 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import dev.sceneview.samples.meshy.ui.FloorContactShadow
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.math.Position
@@ -35,6 +41,7 @@ import io.github.sceneview.rememberModelLoadState
 import io.github.sceneview.rememberModelLoader
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -132,10 +139,25 @@ private fun ArBenchScene() {
                                 modelInstance = model,
                                 centerOrigin = Position(x = 0f, y = -1f, z = 0f),
                                 apply = { state.attached = true },
-                            )
+                            ) {
+                                FloorContactShadow(model = model)
+                            }
                         }
                     }
                 }
+            }
+        }
+        if (state.height > 0f) {
+            // The measured bounds, on screen, so a capture shows the scale the bench placed.
+            Surface(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            ) {
+                Text(
+                    text = String.format(Locale.US, "Bench model height: %.2f m", state.height),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
     }

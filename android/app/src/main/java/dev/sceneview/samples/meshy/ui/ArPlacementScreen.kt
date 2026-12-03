@@ -152,7 +152,9 @@ private fun PlacementScene(
                             isRotationEditable = true
                             isScaleEditable = true
                         },
-                    )
+                    ) {
+                        FloorContactShadow(model = model)
+                    }
                 }
             }
         }
