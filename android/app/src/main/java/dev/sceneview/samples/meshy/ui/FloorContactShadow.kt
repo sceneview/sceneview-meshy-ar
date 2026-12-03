@@ -18,10 +18,11 @@ import io.github.sceneview.node.ContactShadowContext
 private const val FLOOR_DARK_RADIUS = 0.30f
 
 /**
- * Full strength over a camera feed. SceneView stores the AR camera image in a tone-mapped HDR
- * space, where a partly transparent pool barely darkens a light floor; the fade keeps the edge soft.
+ * Strength over a camera feed. SceneView stores the AR camera image in a tone-mapped HDR space,
+ * where a lighter pool barely darkens a light floor: on a Pixel 4a, 0.55 does not show, 1.0 turns
+ * opaque black, and 0.9 leaves the floor visible under a soft dark pool.
  */
-const val AR_SHADOW_INTENSITY = 1f
+const val AR_SHADOW_INTENSITY = 0.9f
 
 /**
  * A soft dark pool on the floor under the model, so the model reads as standing on the surface
