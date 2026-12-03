@@ -31,6 +31,7 @@ import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import dev.sceneview.samples.meshy.ui.AR_SHADOW_INTENSITY
 import dev.sceneview.samples.meshy.ui.FloorContactShadow
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.ar.ARSceneView
@@ -136,7 +137,7 @@ private fun ArBenchScene(model: String) {
                 state.anchor?.let { anchor ->
                     AnchorNode(anchor = anchor) {
                         instance?.let { model ->
-                            FloorContactShadow(model = model)
+                            FloorContactShadow(model = model, intensity = AR_SHADOW_INTENSITY)
                             // Scale 1 keeps the GLB's meters; the origin goes to the model's base.
                             ModelNode(
                                 modelInstance = model,

@@ -146,7 +146,12 @@ private fun PlacementScene(
                 },
             ) {
                 instance?.let { model ->
-                    FloorContactShadow(model = model, scale = state.scale, yawDegrees = state.yaw)
+                    FloorContactShadow(
+                        model = model,
+                        scale = state.scale,
+                        yawDegrees = state.yaw,
+                        intensity = AR_SHADOW_INTENSITY,
+                    )
                     ModelNode(
                         modelInstance = model,
                         // Handle the documented recentering (Meshy Retexture docs) by

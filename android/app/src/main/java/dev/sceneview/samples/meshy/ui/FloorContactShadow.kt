@@ -9,40 +9,46 @@ import io.github.sceneview.math.Size
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
 import io.github.sceneview.model.restPoseBoundingBox
-import io.github.sceneview.node.ContactShadowFootprint
-
-/** Width of the soft band around the footprint, in meters at scale 1. */
-private const val SHADOW_FADE_METERS = 0.12f
-
-/** Darkness at the model's outline: strong enough to read on a light floor in a camera feed. */
-private const val SHADOW_INTENSITY = 0.6f
+import io.github.sceneview.node.ContactShadowContext
 
 /**
- * A soft dark pool on the floor around the model's footprint, so the model reads as standing on
- * the surface instead of floating. The shader draws it: it needs no light and no shadow map.
+ * The floor context's fully dark ellipse reaches 0.30 of the quad from its center (SceneView's
+ * `ContactShadowContext.Floor`), then fades out.
+ */
+private const val FLOOR_DARK_RADIUS = 0.30f
+
+/**
+ * Full strength over a camera feed. SceneView stores the AR camera image in a tone-mapped HDR
+ * space, where a partly transparent pool barely darkens a light floor; the fade keeps the edge soft.
+ */
+const val AR_SHADOW_INTENSITY = 1f
+
+/**
+ * A soft dark pool on the floor under the model, so the model reads as standing on the surface
+ * instead of floating. The shader draws it: it needs no light and no shadow map.
  *
  * Declare it next to a `ModelNode` whose `centerOrigin` is `Position(0, -1, 0)`, under the same
- * parent: the footprint is then centered on the parent's origin. Pass the model node's scale
- * and yaw so the pool follows a pinch or a twist.
+ * parent: the pool is then centered on the parent's origin. Pass the model node's scale and yaw
+ * so the pool follows a pinch or a twist. In AR, pass [AR_SHADOW_INTENSITY].
  */
 @Composable
-fun SceneScope.FloorContactShadow(model: ModelInstance, scale: Float = 1f, yawDegrees: Float = 0f) {
+fun SceneScope.FloorContactShadow(
+    model: ModelInstance,
+    scale: Float = 1f,
+    yawDegrees: Float = 0f,
+    intensity: Float = ContactShadowContext.Floor.intensity,
+) {
     val halfExtent = model.model.restPoseBoundingBox.halfExtent
     ContactShadow(
-        // The quad must cover the footprint plus the fade on every side.
+        // Size the quad so the dark ellipse covers the footprint; the fade spreads beyond it.
         size =
             Size(
-                x = 2f * (halfExtent[0] + SHADOW_FADE_METERS),
+                x = halfExtent[0] / FLOOR_DARK_RADIUS,
                 y = 0f,
-                z = 2f * (halfExtent[2] + SHADOW_FADE_METERS),
+                z = halfExtent[2] / FLOOR_DARK_RADIUS,
             ),
-        intensity = SHADOW_INTENSITY,
-        footprint =
-            ContactShadowFootprint(
-                halfU = halfExtent[0],
-                halfV = halfExtent[2],
-                fade = SHADOW_FADE_METERS,
-            ),
+        context = ContactShadowContext.Floor,
+        intensity = intensity,
         position = Position(x = 0f),
         rotation = Rotation(y = yawDegrees),
         scale = Scale(scale),
