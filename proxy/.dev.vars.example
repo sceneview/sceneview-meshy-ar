@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local real-mode requests. Never commit .dev.vars.
+MESHY_API_KEY="your-meshy-key"
+# Optional casual-abuse barrier; the Android app must send this in X-App-Token.
+# APP_TOKEN="your-app-token"
