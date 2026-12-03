@@ -12,8 +12,8 @@ import io.github.sceneview.node.ContactShadowFootprint
 /** Width of the soft band around the footprint, in meters at scale 1. */
 private const val SHADOW_FADE_METERS = 0.12f
 
-/** Darkness at the model's outline. */
-private const val SHADOW_INTENSITY = 0.45f
+/** Darkness at the model's outline: strong enough to read on a light floor in a camera feed. */
+private const val SHADOW_INTENSITY = 0.6f
 
 /**
  * A soft dark pool on the floor around the model's footprint, so the model reads as standing on

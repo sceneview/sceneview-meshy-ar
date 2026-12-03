@@ -248,8 +248,9 @@ from the build artifact. There are no ABI filters excluding x86_64. The action
 installs the APK and grants camera permission in its own disposable emulator.
 
 The exported debug-only `dev.sceneview.samples.meshy/.ArBenchActivity` loads
-`android/app/src/debug/assets/bench/model.glb` and automatically hit-tests the
-screen center until it can anchor on the first eligible horizontal plane. The CC0
+`android/app/src/debug/assets/bench/model.glb` and automatically hit-tests a
+point just above the screen center (then the center) until it can anchor on the first eligible
+horizontal plane. The CC0
 Sheen Chair is a temporary stand-in for a future Meshy-generated GLB; replacement
 requires changing only that file and its credit. The activity and asset are absent
 from release source sets. It never constructs a Meshy client.

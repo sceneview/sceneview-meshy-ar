@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
+import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
@@ -78,7 +79,7 @@ private class BenchState {
                     plane.trackingState == TrackingState.TRACKING
             }
         if (tracking && modelReady && anchor == null && size.width > 0 && size.height > 0) {
-            placeAtCenter(frame = frame, state = this)
+            placeAhead(frame = frame, state = this)
         }
     }
 }
@@ -179,14 +180,21 @@ private suspend fun extractReplay(context: Context): File? = withContext(Dispatc
     }
 }
 
-private fun placeAtCenter(frame: Frame, state: BenchState) {
+private fun placeAhead(frame: Frame, state: BenchState) {
+    // Aim a little above the center first: the model lands farther away and fits in the frame.
+    val x = state.size.width / 2f
     val hit =
-        frame.hitTest(state.size.width / 2f, state.size.height / 2f).firstOrNull { result ->
-            val plane = result.trackable as? Plane
-            plane?.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                plane.trackingState == TrackingState.TRACKING &&
-                plane.isPoseInPolygon(result.hitPose)
-        } ?: return
+        floorHit(frame = frame, x = x, y = state.size.height * 0.4f)
+            ?: floorHit(frame = frame, x = x, y = state.size.height / 2f)
+            ?: return
     // A transient tracking change must allow another frame to try again.
     runCatching { hit.createAnchor() }.onSuccess { state.anchor = it }
 }
+
+private fun floorHit(frame: Frame, x: Float, y: Float): HitResult? =
+    frame.hitTest(x, y).firstOrNull { result ->
+        val plane = result.trackable as? Plane
+        plane?.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+            plane.trackingState == TrackingState.TRACKING &&
+            plane.isPoseInPolygon(result.hitPose)
+    }
