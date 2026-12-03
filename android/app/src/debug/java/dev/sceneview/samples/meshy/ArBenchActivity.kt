@@ -136,14 +136,13 @@ private fun ArBenchScene(model: String) {
                 state.anchor?.let { anchor ->
                     AnchorNode(anchor = anchor) {
                         instance?.let { model ->
+                            FloorContactShadow(model = model)
                             // Scale 1 keeps the GLB's meters; the origin goes to the model's base.
                             ModelNode(
                                 modelInstance = model,
                                 centerOrigin = Position(x = 0f, y = -1f, z = 0f),
                                 apply = { state.attached = true },
-                            ) {
-                                FloorContactShadow(model = model)
-                            }
+                            )
                         }
                     }
                 }

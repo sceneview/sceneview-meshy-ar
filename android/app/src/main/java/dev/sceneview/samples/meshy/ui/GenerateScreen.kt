@@ -37,6 +37,7 @@ import dev.sceneview.samples.meshy.GenerationState
 import dev.sceneview.samples.meshy.GenerationViewModel
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SceneView
+import io.github.sceneview.math.Position
 import io.github.sceneview.model.model
 import io.github.sceneview.model.restPoseBoundingBox
 import io.github.sceneview.rememberEngine
@@ -190,7 +191,8 @@ private fun ModelPreview(
             autoFitContent = true,
         ) {
             instance?.let { model ->
-                ModelNode(modelInstance = model) { FloorContactShadow(model = model) }
+                FloorContactShadow(model = model)
+                ModelNode(modelInstance = model, centerOrigin = Position(x = 0f, y = -1f, z = 0f))
             }
         }
         when (loaded) {

@@ -25,6 +25,7 @@ import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Plane
 import com.google.ar.core.TrackingState
+import dev.romainguy.kotlin.math.Quaternion
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.node.AnchorNode
@@ -41,6 +42,7 @@ import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
 import java.io.File
 import java.util.Locale
+import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 private class PlacementState {
@@ -49,6 +51,7 @@ private class PlacementState {
     var anchorNode: AnchorNode? = null
     var modelNode: ModelNode? = null
     var scale by mutableFloatStateOf(1f)
+    var yaw by mutableFloatStateOf(0f)
     var tracking by mutableStateOf(false)
     var blocked by mutableStateOf(false)
     var cameraDenied by mutableStateOf(false)
@@ -61,6 +64,7 @@ private class PlacementState {
         frame = null
         tracking = false
         scale = 1f
+        yaw = 0f
     }
 
     fun resetScale() {
@@ -118,7 +122,10 @@ private fun PlacementScene(
         onSessionUpdated = { _, frame ->
             state.frame = frame
             state.tracking = frame.camera.trackingState == TrackingState.TRACKING
-            state.modelNode?.let { state.scale = it.scale.x }
+            state.modelNode?.let { node ->
+                state.scale = node.scale.x
+                state.yaw = yawDegrees(node.quaternion)
+            }
         },
         onGestureListener =
             rememberOnGestureListener(
@@ -139,6 +146,7 @@ private fun PlacementScene(
                 },
             ) {
                 instance?.let { model ->
+                    FloorContactShadow(model = model, scale = state.scale, yawDegrees = state.yaw)
                     ModelNode(
                         modelInstance = model,
                         // Handle the documented recentering (Meshy Retexture docs) by
@@ -152,14 +160,21 @@ private fun PlacementScene(
                             isRotationEditable = true
                             isScaleEditable = true
                         },
-                    ) {
-                        FloorContactShadow(model = model)
-                    }
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * The model's turn around the vertical axis, in degrees. Read from the quaternion: Euler angles
+ * flip their X and Z to 180 past a quarter turn, which would mirror the shadow.
+ */
+private fun yawDegrees(q: Quaternion): Float =
+    Math.toDegrees(
+        atan2(2.0 * (q.w * q.y + q.x * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))
+    ).toFloat()
 
 private fun placeAtTap(event: MotionEvent, state: PlacementState) {
     val hit =

@@ -1,8 +1,10 @@
 package dev.sceneview.samples.meshy.ui
 
 import androidx.compose.runtime.Composable
-import io.github.sceneview.NodeScope
+import io.github.sceneview.SceneScope
 import io.github.sceneview.math.Position
+import io.github.sceneview.math.Rotation
+import io.github.sceneview.math.Scale
 import io.github.sceneview.math.Size
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
@@ -19,14 +21,13 @@ private const val SHADOW_INTENSITY = 0.6f
  * A soft dark pool on the floor around the model's footprint, so the model reads as standing on
  * the surface instead of floating. The shader draws it: it needs no light and no shadow map.
  *
- * Declare it inside the model's own `ModelNode { }` content. It sits at the model's bottom
- * center in model space, so it follows the model when the user twists or pinches it.
+ * Declare it next to a `ModelNode` whose `centerOrigin` is `Position(0, -1, 0)`, under the same
+ * parent: the footprint is then centered on the parent's origin. Pass the model node's scale
+ * and yaw so the pool follows a pinch or a twist.
  */
 @Composable
-fun NodeScope.FloorContactShadow(model: ModelInstance) {
-    val bounds = model.model.restPoseBoundingBox
-    val center = bounds.center
-    val halfExtent = bounds.halfExtent
+fun SceneScope.FloorContactShadow(model: ModelInstance, scale: Float = 1f, yawDegrees: Float = 0f) {
+    val halfExtent = model.model.restPoseBoundingBox.halfExtent
     ContactShadow(
         // The quad must cover the footprint plus the fade on every side.
         size =
@@ -42,6 +43,8 @@ fun NodeScope.FloorContactShadow(model: ModelInstance) {
                 halfV = halfExtent[2],
                 fade = SHADOW_FADE_METERS,
             ),
-        position = Position(x = center[0], y = center[1] - halfExtent[1], z = center[2]),
+        position = Position(x = 0f),
+        rotation = Rotation(y = yawDegrees),
+        scale = Scale(scale),
     )
 }
