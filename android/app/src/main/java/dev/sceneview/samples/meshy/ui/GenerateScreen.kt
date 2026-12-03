@@ -54,6 +54,7 @@ fun GenerateScreen(
     val file =
         when (state) {
             is GenerationState.Ready -> state.glbFile
+            is GenerationState.PreviewReady -> state.previewFile
             is GenerationState.Generating -> state.previewFile
             is GenerationState.Error -> state.previewFile
             else -> null
@@ -73,7 +74,7 @@ fun GenerateScreen(
             onValueChange = { prompt = it.take(800) },
             label = { Text("Describe a 3D model") },
             supportingText = { Text("${prompt.length}/800") },
-            enabled = !busy,
+            enabled = !busy && state !is GenerationState.PreviewReady,
             minLines = 2,
             maxLines = 5,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -81,11 +82,16 @@ fun GenerateScreen(
         )
         Button(
             onClick = { viewModel.generateText(prompt.trim()) },
-            enabled = !busy && prompt.isNotBlank(),
+            enabled = !busy && state !is GenerationState.PreviewReady && prompt.isNotBlank(),
         ) {
             Text("Generate")
         }
         GenerationProgress(state = state, onRetry = viewModel::retry)
+        if (state is GenerationState.PreviewReady) {
+            Text("Review the untextured mesh. Adding textures spends additional Meshy credits.")
+            Button(onClick = viewModel::addTextures) { Text("Add textures") }
+            OutlinedButton(onClick = viewModel::discard) { Text("Discard") }
+        }
         if (busy) TextButton(onClick = viewModel::cancel) { Text("Stop waiting") }
         file?.let { modelFile ->
             ModelPreview(
@@ -138,6 +144,8 @@ private fun GenerationProgress(state: GenerationState, onRetry: () -> Unit) {
         }
         is GenerationState.Ready ->
             Text(text = "Textured model ready", style = MaterialTheme.typography.titleMedium)
+        is GenerationState.PreviewReady ->
+            Text(text = "Preview ready for review", style = MaterialTheme.typography.titleMedium)
         GenerationState.Idle -> Unit
     }
 }

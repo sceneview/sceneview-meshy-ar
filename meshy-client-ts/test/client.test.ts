@@ -225,17 +225,23 @@ describe("errors and retries", () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
   });
   it.each([
-    ["rate_limit_exceeded", "9", 9],
-    ["pending_task_limit_reached", undefined, undefined],
-  ])("preserves rate-limit metadata for %s", async (code, header, retryAfter) => {
+    ["rate_limit_exceeded", "9", 9, "Too many requests. Wait 9 seconds."],
+    ["rate_limit_exceeded", undefined, undefined, "Too many requests."],
+    ["pending_task_limit_reached", undefined, undefined,
+      "Too many tasks are queued. Wait for one to finish."],
+    ["pending_task_limit_reached", "8", 8,
+      "Too many tasks are queued. Wait for one to finish."],
+    ["future_code", "4", 4, "Meshy guidance"],
+    [undefined, undefined, undefined, "Meshy guidance"],
+  ])("selects rate-limit guidance by code %s with header %s", async (code, header, retryAfter, message) => {
     const h = harness();
     h.fetch.mockResolvedValue(
-      response({ code, message: "Wait" }, 429, header as string | undefined),
+      response({ code, message: "Meshy guidance" }, 429, header as string | undefined),
     );
     await expect(h.client.getTask("task-123")).rejects.toMatchObject({
-      kind: "RateLimited",
-      details: { code, retryAfter },
+      kind: "RateLimited", message, details: { code, retryAfter },
     });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
   });
   it("retries a transient read with backoff then succeeds", async () => {
     const h = harness();
@@ -307,6 +313,49 @@ describe("signed downloads", () => {
   it("rejects missing output before a download", async () => {
     const h = harness();
     await expect(h.client.downloadGlb(task())).rejects.toMatchObject({ kind: "BadRequest" });
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("deletion", () => {
+  it("accepts an empty success body and sends API credentials only to the API", async () => {
+    const h = harness();
+    h.fetch.mockResolvedValue(new Response(null, { status: 200 }));
+    const controller = new AbortController();
+    await h.client.deleteTask("task-123", controller.signal);
+    expect(h.fetch).toHaveBeenCalledExactlyOnceWith(
+      "https://proxy.example/openapi/v2/tasks/task-123",
+      expect.objectContaining({
+        method: "DELETE", signal: controller.signal, redirect: "error", credentials: "omit",
+        headers: { "X-App-Token": "app-token", Authorization: "Bearer server-only-key" },
+      }),
+    );
+    expect(h.fetch.mock.calls[0][1]?.body).toBeUndefined();
+  });
+  it.each([409, 503])("surfaces HTTP %s without retrying deletion", async (status) => {
+    const h = harness();
+    h.fetch.mockResolvedValue(response({ message: "Task is running" }, status));
+    await expect(h.client.deleteTask("task-123")).rejects.toMatchObject({
+      kind: status === 409 ? "BadRequest" : "Network",
+    });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(h.delays).toEqual([]);
+  });
+  it("rejects invalid IDs before sending and never retries a transport failure", async () => {
+    const h = harness();
+    await expect(h.client.deleteTask("../escape")).rejects.toThrow("Invalid task ID");
+    expect(h.fetch).not.toHaveBeenCalled();
+    h.fetch.mockRejectedValue(new TypeError("Offline"));
+    await expect(h.client.deleteTask("task-123")).rejects.toMatchObject({ kind: "Network" });
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+  it("honors an already aborted signal without sending", async () => {
+    const h = harness();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(h.client.deleteTask("task-123", controller.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
     expect(h.fetch).not.toHaveBeenCalled();
   });
 });

@@ -2,10 +2,16 @@ package dev.sceneview.samples.meshy
 
 import androidx.lifecycle.ViewModelStore
 import dev.sceneview.meshy.ClientHarness
+import dev.sceneview.meshy.MeshyClient
 import dev.sceneview.meshy.fixture
 import dev.sceneview.meshy.response
 import dev.sceneview.meshy.taskResponse
 import java.util.concurrent.TimeUnit
+import java.util.logging.Handler
+import java.util.logging.LogRecord
+import java.util.logging.Logger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
@@ -44,7 +50,7 @@ class GenerationViewModelTest {
         }
 
     @Test
-    fun `text shows preview while refining then swaps to textured GLB`() = runBlocking {
+    fun `text waits for review then shows preview while refining and swaps to textured GLB`() = runBlocking {
         ClientHarness().use { h ->
             h.server.enqueue(
                 response(
@@ -87,6 +93,17 @@ class GenerationViewModelTest {
             val states = mutableListOf<GenerationState>()
             val collect = launch(Dispatchers.Unconfined) { vm.state.collect { states += it } }
             vm.generateText("a wooden chair")
+            val preview = withTimeout(10_000) {
+                vm.state.first { it is GenerationState.PreviewReady }
+            } as GenerationState.PreviewReady
+            assertEquals("glTFpreview", preview.previewFile.readText())
+            assertEquals("preview", preview.previewId)
+            assertEquals("a wooden chair", preview.texturePrompt)
+            assertEquals(4, h.server.requestCount)
+            vm.retry()
+            assertEquals(preview, vm.state.value)
+            assertEquals(4, h.server.requestCount)
+            vm.addTextures()
             val ready =
                 withTimeout(10_000) { vm.state.first { it is GenerationState.Ready } }
                     as GenerationState.Ready
@@ -157,6 +174,9 @@ class GenerationViewModelTest {
                 )
                 h.server.enqueue(response("glTFrefined"))
                 vm.retry()
+                withTimeout(10_000) { vm.state.first { it is GenerationState.PreviewReady } }
+                assertEquals(7, h.server.requestCount)
+                vm.addTextures()
                 withTimeout(10_000) { vm.state.first { it is GenerationState.Ready } }
                 val requests = List(h.server.requestCount) { h.server.takeRequest() }
                 assertEquals(1, requests.count { it.target == "/openapi/v2/text-to-3d" })
@@ -181,20 +201,174 @@ class GenerationViewModelTest {
     }
 
     @Test
-    fun `cancellation returns to idle while waiting for a task`() = runBlocking {
+    fun `discarding preview returns to idle without creating or deleting a task`() = runBlocking {
         ClientHarness().use { h ->
-            h.server.enqueue(response(body = fixture("pending"), code = 202, retry = "60"))
-            h.server.enqueue(
-                mockwebserver3.MockResponse.Builder()
-                    .body(fixture("pending"))
-                    .bodyDelay(20, TimeUnit.SECONDS)
-                    .build()
-            )
+            h.server.enqueue(response(body = taskResponse(status = "PENDING"), code = 202))
+            h.server.enqueue(response(taskResponse(
+                status = "SUCCEEDED",
+                glb = h.server.url("/preview.glb").toString(),
+            )))
+            h.server.enqueue(response("glTFpreview"))
             val vm = viewModel(h)
             vm.generateText("a chair")
-            withTimeout(10_000) { vm.state.first { it is GenerationState.Generating } }
+            withTimeout(10_000) { vm.state.first { it is GenerationState.PreviewReady } }
+            vm.discard()
+            vm.retry()
+            vm.addTextures()
+            assertEquals(GenerationState.Idle, vm.state.value)
+            assertEquals(3, h.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `lost preview create response cannot be resumed or automatically recreated`() = runBlocking {
+        ClientHarness().use { h ->
+            h.server.enqueue(response(body = "{}", code = 503))
+            val vm = viewModel(h)
+            vm.generateText("a chair")
+            val error = withTimeout(10_000) {
+                vm.state.first { it is GenerationState.Error }
+            } as GenerationState.Error
+            assertFalse(error.retryable)
+            vm.retry()
+            assertEquals(1, h.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `lost texture create response cannot be resumed or automatically recreated`() = runBlocking {
+        ClientHarness().use { h ->
+            h.server.enqueue(response(body = taskResponse(status = "PENDING"), code = 202))
+            h.server.enqueue(response(taskResponse(
+                status = "SUCCEEDED",
+                glb = h.server.url("/preview.glb").toString(),
+            )))
+            h.server.enqueue(response("glTFpreview"))
+            h.server.enqueue(response(body = "{}", code = 503))
+            val vm = viewModel(h)
+            vm.generateText("a chair")
+            withTimeout(10_000) { vm.state.first { it is GenerationState.PreviewReady } }
+            vm.addTextures()
+            val error = withTimeout(10_000) {
+                vm.state.first { it is GenerationState.Error }
+            } as GenerationState.Error
+            assertFalse(error.retryable)
+            assertEquals("glTFpreview", error.previewFile?.readText())
+            vm.retry()
+            vm.addTextures()
+            assertEquals(4, h.server.requestCount)
+        }
+    }
+
+    @Test
+    fun `stop waiting deletes the last known pending task`() = runBlocking {
+        checkStopWaiting(status = "PENDING")
+    }
+
+    @Test
+    fun `stop waiting only stops polling once the task is in progress`() = runBlocking {
+        checkStopWaiting(status = "IN_PROGRESS")
+    }
+
+    @Test
+    fun `stop waiting ignores and logs deletion errors including a raced 409`() = runBlocking {
+        for (code in listOf(409, 503)) checkStopWaiting(status = "PENDING", deleteCode = code)
+    }
+
+    @Test
+    fun `resuming preserves in-progress status until a newer read arrives`() = runBlocking {
+        ClientHarness().use { h ->
+            h.server.enqueue(response(body = taskResponse(status = "PENDING"), code = 202))
+            h.server.enqueue(response(taskResponse(status = "IN_PROGRESS")))
+            h.server.enqueue(response(body = """{"code":"rate_limit_exceeded"}""", code = 429))
+            val paused = CompletableDeferred<Unit>()
+            var waits = 0
+            val vm = GenerationViewModel(
+                client = MeshyClient(
+                    baseUrl = h.server.url("/").toString(),
+                    pollDelay = {
+                        waits += 1
+                        if (waits == 3) {
+                            paused.complete(Unit)
+                            awaitCancellation()
+                        }
+                    },
+                ),
+                cacheDir = h.dir,
+            )
+            store.put("generation", vm)
+            vm.generateText("a chair")
+            val error = withTimeout(10_000) {
+                vm.state.first { it is GenerationState.Error }
+            } as GenerationState.Error
+            assertTrue(error.retryable)
+            vm.retry()
+            withTimeout(10_000) { paused.await() }
+            assertEquals(45, (vm.state.value as GenerationState.Generating).progress)
             vm.cancel()
             assertEquals(GenerationState.Idle, vm.state.value)
+            repeat(3) { h.server.takeRequest() }
+            assertEquals(null, h.server.takeRequest(200, TimeUnit.MILLISECONDS))
+            assertEquals(3, h.server.requestCount)
+        }
+    }
+
+    private suspend fun checkStopWaiting(status: String, deleteCode: Int = 200) {
+        ClientHarness().use { h ->
+            val paused = CompletableDeferred<Unit>()
+            val logged = CompletableDeferred<LogRecord>()
+            val logger = Logger.getLogger(GenerationViewModel::class.java.name)
+            val handler = object : Handler() {
+                override fun publish(record: LogRecord) { logged.complete(record) }
+                override fun flush() = Unit
+                override fun close() = Unit
+            }
+            logger.addHandler(handler)
+            try {
+                h.server.enqueue(response(body = taskResponse(status = "PENDING"), code = 202))
+                h.server.enqueue(response(taskResponse(status = status)))
+                if (status == "PENDING") {
+                    h.server.enqueue(response(body = "{}", code = deleteCode))
+                }
+                var waits = 0
+                val vm = GenerationViewModel(
+                    client = MeshyClient(
+                        baseUrl = h.server.url("/").toString(),
+                        pollDelay = {
+                            waits += 1
+                            if (waits == 2) {
+                                paused.complete(Unit)
+                                awaitCancellation()
+                            }
+                        },
+                    ),
+                    cacheDir = h.dir,
+                )
+                store.put("generation", vm)
+                vm.generateText("a chair")
+                withTimeout(10_000) { paused.await() }
+                vm.cancel()
+                assertEquals(GenerationState.Idle, vm.state.value)
+                assertEquals("POST", h.server.takeRequest().method)
+                assertEquals("GET", h.server.takeRequest().method)
+                if (status == "PENDING") {
+                    val request = h.server.takeRequest(5, TimeUnit.SECONDS)!!
+                    assertEquals("DELETE", request.method)
+                    assertEquals("/openapi/v2/tasks/task-123", request.target)
+                    if (deleteCode != 200) {
+                        val record = withTimeout(10_000) { logged.await() }
+                        assertTrue(record.message.contains("polling has stopped"))
+                        assertTrue(record.thrown != null)
+                    }
+                } else {
+                    assertEquals(null, h.server.takeRequest(200, TimeUnit.MILLISECONDS))
+                }
+                vm.retry()
+                assertEquals(GenerationState.Idle, vm.state.value)
+                assertEquals(if (status == "PENDING") 3 else 2, h.server.requestCount)
+            } finally {
+                logger.removeHandler(handler)
+            }
         }
     }
 }

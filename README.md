@@ -1,7 +1,7 @@
 # SceneView × Meshy
 
-Generate a preview mesh from a prompt, refine it with PBR textures, then view it in
-3D and place it on a horizontal AR surface. Kotlin, Compose, Material 3,
+Generate a preview mesh from a prompt, review it in 3D, choose whether to add PBR
+textures, then place the textured model on a horizontal AR surface. Kotlin, Compose, Material 3,
 SceneView **4.79.0**, Meshy API v2. Apache 2.0.
 
 ```text
@@ -20,8 +20,14 @@ Android app ── no API credentials ──▶ signed GLB / thumbnail URL
 ```
 
 An app must never embed a Meshy API key. The proxy injects its server secret and
-allows only `POST /openapi/v2/text-to-3d`, `POST /openapi/v2/retexture` and
-`GET /openapi/v2/tasks/:id`. CI never calls Meshy or spends credits.
+allows only `POST /openapi/v2/text-to-3d`, `POST /openapi/v2/retexture`,
+`GET /openapi/v2/tasks/:id` and `DELETE /openapi/v2/tasks/:id`.
+It rebuilds paid request bodies from shared TypeScript defaults: only `prompt` is
+accepted for preview creation, and only `input_task_id` and `texture_prompt` for
+retexturing. Extra fields, including texture resolution and output formats, are
+dropped. Prompts must contain 1–800 characters and task IDs must match
+`[A-Za-z0-9][A-Za-z0-9_-]{0,199}`; invalid inputs return 400.
+CI never calls Meshy or spends credits.
 
 ## Run locally
 
@@ -37,10 +43,21 @@ The pinned toolchain is in `android/gradle/libs.versions.toml` and the Gradle wr
    npm run dev -- --var MOCK:1
    ```
 
-   Missing `MESHY_API_KEY` also enables mock mode. Tasks progress for eight seconds
-   and return a bundled CC0 Sheen Chair. A prompt containing the word `fail` produces
-   a task error. The mock returns the same textured chair for previews and refinements;
-   it tests task handling, not generation, and omits thumbnails.
+   Mock mode is enabled only by `MOCK=1` (`--var MOCK:1`). Without that setting
+   or a `MESHY_API_KEY`, every API route returns HTTP 500:
+
+   ```json
+   {
+     "type": "server_error",
+     "code": "proxy_not_configured",
+     "message": "Set the MESHY_API_KEY secret, or run with --var MOCK:1."
+   }
+   ```
+
+   Mock tasks progress for eight seconds and return a bundled CC0 Sheen Chair.
+   A prompt containing the word `fail` produces a task error. The mock returns
+   the same textured chair for previews and refinements; it tests task handling,
+   not generation, and omits thumbnails.
 
 2. Choose your USB device explicitly and forward localhost:
 
@@ -81,25 +98,42 @@ Never put the Meshy key in Gradle properties, UI, source, logs, screenshots or a
 
 ## Generation, polling and scale
 
-The single path is prompt → preview mesh → PBR refine → AR. The preview sends
-`should_texture: false` to `text-to-3d`; refinement sends the successful
-`input_task_id` to `retexture`. There is no deprecated `mode: preview/refine`.
-The preview becomes viewable while refinement runs and is replaced by the textured
-GLB on completion. The UI shows progress, an available thumbnail and actionable errors.
+The single path is prompt → preview mesh → review → Add textures → textured model → AR.
+The preview sends `should_texture: false` to `text-to-3d`; after downloading it,
+the ViewModel enters `PreviewReady` and displays the untextured mesh in the 3D viewer.
+**Add textures** calls `addTextures()` to create the paid retexture task using the
+successful `input_task_id` and original prompt. **Discard** returns to Idle without
+spending anything more. There is no deprecated `mode: preview/refine`.
+The preview remains viewable while refinement runs and is replaced by the textured
+GLB on completion. **Place in AR** is available only for the textured model.
+The UI shows progress, an available thumbnail and actionable errors.
 
 Mobile defaults are documented once per language in
 [`MeshyModels.kt`](android/meshy-client/src/main/kotlin/dev/sceneview/meshy/MeshyModels.kt)
 and [`models.ts`](meshy-client-ts/src/models.ts): 30,000 target remeshed faces,
 2K textures, `auto_size: true`, `origin_at: bottom`, `texture_model: meshy-7`, PBR
 on for refinement, automatic UVs and GLB output only. Plain request data classes
-and TypeScript interfaces let callers override every option.
+and TypeScript interfaces let direct server callers override every option.
+The sample proxy enforces the exported `TEXT_PREVIEW_DEFAULTS` and `REFINE_DEFAULTS`
+from TypeScript instead of trusting client-supplied options.
 
 Both clients honor `Retry-After`, including before the first poll, default to five
 seconds and stop after ten minutes per task. Reads and downloads retry transient
 network/5xx errors three times with 1/2/4-second backoff. Creates are never retried:
 a lost create response may still mean a billed task. Check the Meshy dashboard
 before generating again. Resume task retries known task reads and downloads.
-Stopping the wait does not cancel the remote task or refund credits.
+**Stop waiting** cancels local polling. If the last known task status is `PENDING`,
+it also attempts `DELETE /openapi/v2/tasks/:id`: Meshy refunds credits when the task
+is still pending. If a worker has started it, Meshy returns 409 and no refund is
+promised. Deletion errors are logged and ignored; deletion is never retried.
+For any other last known status, the app only stops polling. The local mock also
+supports deletion, with deletion records held only for that worker instance.
+
+Meshy Retexture docs say that with `input_task_id` and kept UVs, the mesh keeps
+its size and position. Otherwise it keeps its size and Meshy centers it.
+`uv_mode: auto` keeps usable UVs and generates new ones otherwise. `preserve`
+fails with `model_insufficient_uv` when all UVs fit in a box smaller than 5% of
+the UV square. A model without UVs gets new ones in every mode.
 
 `auto_size` estimates height in meters. The AR node puts the origin at the model's base
 (`centerOrigin`), so it rests on the surface even when retexturing recentered the mesh.
@@ -181,8 +215,10 @@ Client tests cover exact requests, overridable defaults, task states, error type
 Retry-After, virtual time, deadlines, retries, cancellation and credential-free
 signed downloads. Kotlin additionally verifies atomic disk caching; TypeScript
 returns bytes for caller-managed storage. App tests cover ViewModel transitions,
-preview/refine replacement, recovery and cancellation. Proxy tests cover routing,
-limits, tokens, key injection, passthrough and mock success/failure.
+preview review, explicit texture creation, discard, recovery and best-effort
+queued-task deletion. Both clients test empty-body deletion, conflicts and 429
+messages selected by code. Proxy tests cover routing, limits, tokens, key injection,
+body rebuilding, validation, missing configuration, deletion and mock success/failure.
 
 The Kotlin `MockProxyIntegrationTest` is opt-in. Start the mock proxy separately,
 then run from `android/`:
@@ -251,8 +287,8 @@ Source: [Meshy API pricing](https://docs.meshy.ai/api/pricing), checked December
 Use real user authentication or Play Integrity and enforce per-user quotas.
 `APP_TOKEN` only limits casual abuse because an APK can be inspected. Configure
 Meshy's per-key monthly credit limit and IP allowlist; a Worker needs controlled
-egress for a fixed IP allowlist. The allow-list and 15 MiB body limit do not prevent
-expensive valid requests from an authorized client.
+egress for a fixed IP allowlist. Body rebuilding locks each request to the mobile
+options, but repeated valid requests can still spend credits; enforce quotas too.
 
 Meshy keeps generated files for **at most three days** on standard accounts, and
 signed URLs expire. Download successful results immediately and **keep your own

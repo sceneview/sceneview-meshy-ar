@@ -76,7 +76,10 @@ class MeshyClient(
     suspend fun createTextPreview(prompt: String): MeshyTask =
         createTextPreview(TextPreviewRequest(prompt = prompt))
 
-    /** Add PBR textures to a successful preview without changing its size or origin. */
+    /**
+     * Add PBR textures. Meshy Retexture docs: with input_task_id and kept UVs, the mesh keeps
+     * its size and position. Otherwise it keeps its size and Meshy centers it.
+     */
     suspend fun createRefine(request: RefineRequest): MeshyTask {
         validPrompt(request.texturePrompt)
         validId(request.inputTaskId)
@@ -99,6 +102,17 @@ class MeshyClient(
     /** Read a task, retrying transient transport/5xx failures with bounded backoff. */
     suspend fun getTask(id: String): MeshyTask =
         readTask(request = apiRequest("/openapi/v2/tasks/${validId(id)}").build(), retry = true)
+
+    /** Delete a task. PENDING credits are refunded; IN_PROGRESS returns HTTP 409. No retries. */
+    suspend fun deleteTask(id: String) {
+        val request = apiRequest("/openapi/v2/tasks/${validId(id)}").delete().build()
+        withContext(Dispatchers.IO) {
+            networkErrors {
+                http.newCall(request).await { response -> checkStatus(response) }
+            }
+            nextPollAt.remove(id)
+        }
+    }
 
     /**
      * Emit progress through the final state, honoring Retry-After even before the first read.
@@ -147,8 +161,9 @@ class MeshyClient(
 
     /**
      * Download atomically to the caller's [target], reusing a file with valid glTF magic. Meshy
-     * retains generated files for only three days and signed URLs expire: keep your own copy. No
-     * API credentials are sent to storage. The caller owns cache eviction and file naming.
+     * keeps API outputs for at most three days (except Enterprise) and signed URLs expire at
+     * `expires_at`: keep your own copy. No API credentials are sent to storage. The caller owns
+     * cache eviction and file naming.
      */
     suspend fun downloadGlb(task: MeshyTask, target: File): File =
         withContext(Dispatchers.IO) {
@@ -162,8 +177,8 @@ class MeshyClient(
             val temp = File.createTempFile("download-", ".glb", models)
             try {
                 retryTransient {
-                    // Signed URLs go directly to storage. Neither app token nor Authorization is
-                    // sent.
+                    // Signed URLs go directly to storage.
+                    // Neither app token nor Authorization is sent.
                     storageHttp.newCall(Request.Builder().url(url).build()).await { response ->
                         checkStatus(response)
                         val body = response.body
@@ -248,7 +263,11 @@ class MeshyClient(
         throw when (response.code) {
             401 -> MeshyException.Unauthorized()
             402 -> MeshyException.InsufficientCredits()
-            429 -> MeshyException.RateLimited(retryAfter = retryAfter(response), code = error.code)
+            429 -> MeshyException.RateLimited(
+                retryAfter = retryAfter(response),
+                code = error.code,
+                message = error.message,
+            )
             else -> MeshyException.BadRequest(error.message)
         }
     }

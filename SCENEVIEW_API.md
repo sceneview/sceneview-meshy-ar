@@ -34,3 +34,27 @@ placed anchor is tracking. `rememberModelLoadState` accepts the debug asset path
 The interactive scene, tap hit test and overlay are separate functions in
 `android/app/src/main/java/dev/sceneview/samples/meshy/ui/ArPlacementScreen.kt`.
 Neither screen scales the mesh to a unit cube; only the 3D preview fits its camera.
+
+The same 3D viewer displays the downloaded untextured `PreviewReady` mesh during
+review and while retexturing runs. **Add textures** explicitly starts the paid
+texture pass; **Discard** returns to Idle. **Place in AR** is enabled only for the
+textured `Ready` model. This review step requires no additional SceneView APIs.
+
+Meshy Retexture docs: with `input_task_id` and kept UVs, the mesh keeps its size
+and position. Otherwise it keeps its size and Meshy centers it. `uv_mode: auto`
+keeps usable UVs and generates new ones otherwise; `preserve` fails with
+`model_insufficient_uv` when all UVs fit in a box smaller than 5% of the UV square.
+A model without UVs gets new ones in every mode. The AR node retains
+`centerOrigin = Position(0, -1, 0)` to handle that documented recentering by placing
+the model's base on its anchor without resizing it.
+
+**Stop waiting** stops polling and attempts deletion only for a last known
+`PENDING` task. Meshy refunds a pending deletion; a task that has started returns
+409. Errors are logged and ignored. Neither creates nor deletes are retried;
+**Resume task** only reads/downloads a known task.
+
+The proxy allows task GET/DELETE and the two creation routes. It rebuilds preview
+and texture POST bodies from the TypeScript client's exported defaults, accepts
+only `prompt` or `input_task_id` plus `texture_prompt`, and rejects invalid prompts
+or IDs with 400. Mock requires `MOCK=1`; with no key and no explicit mock, every API
+route returns 500 `proxy_not_configured`. See [README.md](README.md) for setup.

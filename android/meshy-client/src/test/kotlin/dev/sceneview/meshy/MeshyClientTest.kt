@@ -171,6 +171,7 @@ class MeshyClientTest {
         ) {
             assertEquals(9L, (it as MeshyException.RateLimited).retryAfter)
             assertEquals("rate_limit_exceeded", it.code)
+            assertEquals("Too many requests. Wait 9 seconds.", it.message)
         }
     }
 
@@ -183,6 +184,60 @@ class MeshyClientTest {
         ) {
             assertNull((it as MeshyException.RateLimited).retryAfter)
             assertEquals("pending_task_limit_reached", it.code)
+            assertEquals("Too many tasks are queued. Wait for one to finish.", it.message)
+        }
+    }
+
+    @Test
+    fun `429 messages use the code even when timing headers differ`() = runBlocking {
+        errorResponse(code = 429, body = """{"code":"rate_limit_exceeded","message":"Wait"}""") {
+            assertEquals("Too many requests.", it.message)
+        }
+        errorResponse(
+            code = 429,
+            body = """{"code":"pending_task_limit_reached","message":"Wait"}""",
+            retry = "8",
+        ) {
+            assertEquals("Too many tasks are queued. Wait for one to finish.", it.message)
+        }
+        for (retry in listOf(null, "4")) {
+            errorResponse(
+                code = 429,
+                body = """{"code":"future_code","message":"Meshy guidance"}""",
+                retry = retry,
+            ) { assertEquals("Meshy guidance", it.message) }
+        }
+        errorResponse(code = 429, body = """{"message":"Message only"}""") {
+            assertEquals("Message only", it.message)
+        }
+    }
+
+    @Test
+    fun `delete accepts an empty success body and sends API headers`() = runBlocking {
+        ClientHarness().use { h ->
+            h.server.enqueue(response(body = "", code = 200))
+            h.client().deleteTask(id = "task-123")
+            val request = h.server.takeRequest()
+            assertEquals("DELETE", request.method)
+            assertEquals("/openapi/v2/tasks/task-123", request.target)
+            assertEquals("test-app-token", request.headers["X-App-Token"])
+            assertEquals(0L, request.bodySize)
+        }
+    }
+
+    @Test
+    fun `delete surfaces conflicts and server failures without retrying`() = runBlocking {
+        for (code in listOf(409, 503)) {
+            ClientHarness().use { h ->
+                h.server.enqueue(response(body = """{"message":"Task is running"}""", code = code))
+                val error = expectFailure<MeshyException> { h.client().deleteTask(id = "task-123") }
+                if (code == 409) {
+                    assertTrue(error is MeshyException.BadRequest)
+                    assertEquals("Task is running", error.message)
+                } else assertTrue(error is MeshyException.Network)
+                assertEquals(1, h.server.requestCount)
+                assertTrue(h.delays.isEmpty())
+            }
         }
     }
 
@@ -285,6 +340,7 @@ class MeshyClientTest {
     fun `invalid task IDs cannot escape the model cache or tasks route`() = runBlocking {
         ClientHarness().use { h ->
             expectFailure<IllegalArgumentException> { h.client().getTask("../escape") }
+            expectFailure<IllegalArgumentException> { h.client().deleteTask(id = "../escape") }
             expectFailure<IllegalArgumentException> {
                 h.client()
                     .downloadGlb(

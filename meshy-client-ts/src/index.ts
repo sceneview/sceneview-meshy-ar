@@ -77,6 +77,10 @@ export class MeshyClient {
     return this.create("text-to-3d", { ...TEXT_PREVIEW_DEFAULTS, ...input }, signal);
   }
 
+  /**
+   * Meshy Retexture docs: with input_task_id and kept UVs, the mesh keeps its size and position.
+   * Otherwise it keeps its size and Meshy centers it.
+   */
   async createRefine(request: RefineRequest, signal?: AbortSignal): Promise<MeshyTask> {
     validId(request.input_task_id);
     validPrompt(request.texture_prompt);
@@ -87,6 +91,20 @@ export class MeshyClient {
   async getTask(id: string, signal?: AbortSignal): Promise<MeshyTask> {
     validId(id);
     return this.retry(() => this.readTask(`/openapi/v2/tasks/${id}`, { signal }), signal);
+  }
+
+  /** Delete a task. PENDING credits are refunded; IN_PROGRESS returns HTTP 409. No retries. */
+  async deleteTask(id: string, signal?: AbortSignal): Promise<void> {
+    validId(id);
+    const response = await this.fetchResponse(`${this.base}/openapi/v2/tasks/${id}`, {
+      method: "DELETE",
+      headers: { ...this.headers },
+      signal,
+      redirect: "error",
+      credentials: "omit",
+    });
+    await checkStatus(response);
+    this.nextPollAt.delete(id);
   }
 
   /**
@@ -133,7 +151,8 @@ export class MeshyClient {
   }
 
   /**
-   * Download your own copy: Meshy retains files for three days and signed URLs expire.
+   * Meshy keeps API outputs for at most three days (except Enterprise) and signed URLs expire at
+   * `expires_at`: keep your own copy.
    * Uses no API headers, Authorization or cookies. The caller owns persistence/caching.
    */
   async downloadGlb(task: MeshyTask, signal?: AbortSignal): Promise<ArrayBuffer> {
@@ -141,6 +160,8 @@ export class MeshyClient {
     const url = task.output?.model_urls?.glb;
     if (!url) throw new MeshyException("BadRequest", "Task has no GLB output.");
     return this.retry(async () => {
+      // Signed URLs go directly to storage.
+      // Neither app token nor Authorization is sent.
       const response = await this.fetchResponse(url, { signal, credentials: "omit" });
       await checkStatus(response);
       let bytes: ArrayBuffer;
@@ -245,8 +266,18 @@ async function checkStatus(response: Response): Promise<void> {
   if (response.status === 402)
     throw new MeshyException("InsufficientCredits", "Check your Meshy credits and plan.");
   if (response.status === 429) {
-    throw new MeshyException("RateLimited", error.message ?? "Rate limited.", {
-      retryAfter: retryAfter(response),
+    const wait = retryAfter(response);
+    let message = error.message ?? "Request failed.";
+    switch (error.code) {
+      case "rate_limit_exceeded":
+        message = wait === undefined ? "Too many requests." : `Too many requests. Wait ${wait} seconds.`;
+        break;
+      case "pending_task_limit_reached":
+        message = "Too many tasks are queued. Wait for one to finish.";
+        break;
+    }
+    throw new MeshyException("RateLimited", message, {
+      retryAfter: wait,
       code: error.code,
     });
   }

@@ -19,7 +19,10 @@ export interface TextPreviewRequest {
   target_polycount?: number;
 }
 
-/** PBR textures for an existing successful preview. */
+/**
+ * PBR textures for a successful preview. Meshy Retexture docs: with input_task_id and kept UVs,
+ * the mesh keeps its size and position. Otherwise it keeps its size and Meshy centers it.
+ */
 export interface RefineRequest {
   input_task_id: string;
   texture_prompt: string;
@@ -42,8 +45,9 @@ export const TEXT_PREVIEW_DEFAULTS = {
 
 export const REFINE_DEFAULTS = {
   texture_model: MOBILE_TEXTURE_MODEL,
-  // "auto" keeps usable UVs and regenerates the others; "preserve" fails on tiny UV islands.
-  // Regenerated UVs recenter the mesh, so a client should re-bottom it before placing it.
+  // Meshy Retexture docs: "auto" keeps usable UVs and generates new ones otherwise.
+  // "preserve" fails with model_insufficient_uv when all UVs fit in a box smaller than
+  // 5% of the UV square. A model without UVs gets new ones in every mode.
   uv_mode: "auto",
   enable_pbr: MOBILE_ENABLE_PBR,
   texture_resolution: MOBILE_TEXTURE_RESOLUTION,

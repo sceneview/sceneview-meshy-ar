@@ -42,14 +42,18 @@ data class TextPreviewRequest(
     @SerialName("target_polycount") val targetPolycount: Int = MOBILE_POLYCOUNT,
 )
 
-/** PBR texture request for a successful preview, preserving its UVs and dimensions. */
+/**
+ * PBR texture request for a successful preview. Meshy Retexture docs: with input_task_id and
+ * kept UVs, the mesh keeps its size and position. Otherwise it keeps its size and Meshy centers it.
+ */
 @Serializable
 data class RefineRequest(
     @SerialName("input_task_id") val inputTaskId: String,
     @SerialName("texture_prompt") val texturePrompt: String,
     @SerialName("texture_model") val textureModel: String = MOBILE_TEXTURE_MODEL,
-    // "auto" keeps usable UVs and regenerates the others. "preserve" fails on tiny UV islands.
-    // Regenerated UVs recenter the mesh: the app re-bottoms it with SceneView's centerOrigin.
+    // Meshy Retexture docs: "auto" keeps usable UVs and generates new ones otherwise.
+    // "preserve" fails with model_insufficient_uv when all UVs fit in a box smaller than
+    // 5% of the UV square. A model without UVs gets new ones in every mode.
     @SerialName("uv_mode") val uvMode: String = "auto",
     @SerialName("enable_pbr") val enablePbr: Boolean = MOBILE_ENABLE_PBR,
     @SerialName("texture_resolution") val textureResolution: String = MOBILE_TEXTURE_RESOLUTION,
@@ -131,11 +135,17 @@ sealed class MeshyException(message: String, cause: Throwable? = null) : Excepti
     class InsufficientCredits :
         MeshyException("Check your Meshy credits, monthly limit and paid plan.")
 
-    /** HTTP 429; [retryAfter] is seconds, or null when the concurrent task queue is full. */
-    class RateLimited(val retryAfter: Long?, val code: String?) :
+    /** HTTP 429; [code] selects the guidance and [retryAfter] is seconds when present. */
+    class RateLimited(val retryAfter: Long?, val code: String?, message: String) :
         MeshyException(
-            if (retryAfter != null) "Rate limited. Wait $retryAfter seconds."
-            else "The task queue is full. Wait for a running task to finish."
+            when (code) {
+                "rate_limit_exceeded" ->
+                    if (retryAfter != null) "Too many requests. Wait $retryAfter seconds."
+                    else "Too many requests."
+                "pending_task_limit_reached" ->
+                    "Too many tasks are queued. Wait for one to finish."
+                else -> message
+            }
         )
 
     /** Non-retryable HTTP/input/output error with an actionable message. */

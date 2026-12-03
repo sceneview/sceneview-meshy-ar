@@ -141,8 +141,8 @@ private fun PlacementScene(
                 instance?.let { model ->
                     ModelNode(
                         modelInstance = model,
-                        // Bottom-center origin: the model stands on the plane even if Meshy
-                        // recentered the mesh when it regenerated UVs.
+                        // Handle the documented recentering (Meshy Retexture docs) by
+                        // moving the bottom-center origin to the anchor without resizing.
                         centerOrigin = Position(x = 0f, y = -1f, z = 0f),
                         isEditable = true,
                         apply = {

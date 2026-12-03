@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import dev.sceneview.meshy.MeshyClient
 import dev.sceneview.meshy.MeshyException
 import dev.sceneview.meshy.MeshyTask
+import dev.sceneview.meshy.TaskStatus
 import java.io.File
+import java.util.logging.Level
+import java.util.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +33,12 @@ sealed interface GenerationState {
         val previewFile: File? = null,
     ) : GenerationState
 
+    data class PreviewReady(
+        val previewFile: File,
+        val previewId: String,
+        val texturePrompt: String,
+    ) : GenerationState
+
     data class Ready(val glbFile: File, val heightMeters: Float? = null) : GenerationState
 
     data class Error(val message: String, val retryable: Boolean, val previewFile: File? = null) :
@@ -43,9 +52,11 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
     private var job: Job? = null
     private var resumeTask: (suspend () -> Unit)? = null
     private var previewFile: File? = null
+    private var lastKnownTask: MeshyTask? = null
 
     fun generateText(prompt: String) = start {
         previewFile = null
+        lastKnownTask = null
         resumeTask = null
         mutableState.value = GenerationState.Submitting
         val preview = client.createTextPreview(prompt)
@@ -55,22 +66,43 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
     private suspend fun finishPreview(preview: MeshyTask, prompt: String) {
         resumeTask = { finishPreview(preview = preview, prompt = prompt) }
         val completed = waitFor(task = preview, stage = GenerationStage.Preview)
-        previewFile =
+        val file =
             client.downloadGlb(
                 task = completed,
                 target = File(cacheDir, "models/${completed.id}.glb"),
             )
-        mutableState.value =
-            GenerationState.Generating(
+        previewFile = file
+        resumeTask = null
+        mutableState.value = GenerationState.PreviewReady(
+            previewFile = file,
+            previewId = completed.id,
+            texturePrompt = prompt,
+        )
+    }
+
+    /** Only an explicit review decision starts the billable texture pass. */
+    fun addTextures() {
+        val preview = mutableState.value as? GenerationState.PreviewReady ?: return
+        start {
+            // Clear recovery before the billable POST: its response can be lost after creation.
+            resumeTask = null
+            lastKnownTask = null
+            mutableState.value = GenerationState.Generating(
                 stage = GenerationStage.Refine,
                 progress = 0,
-                thumbnailUrl = completed.output?.thumbnailUrl,
-                previewFile = previewFile,
+                previewFile = preview.previewFile,
             )
-        // Clear recovery before the billable POST: its response can be lost after creation.
-        resumeTask = null
-        val refine = client.createRefine(previewId = preview.id, texturePrompt = prompt)
-        finishModel(task = refine, stage = GenerationStage.Refine)
+            val refine = client.createRefine(
+                previewId = preview.previewId,
+                texturePrompt = preview.texturePrompt,
+            )
+            finishModel(task = refine, stage = GenerationStage.Refine)
+        }
+    }
+
+    /** Discarding a completed preview spends no additional credits. */
+    fun discard() {
+        if (mutableState.value is GenerationState.PreviewReady) cancel()
     }
 
     private suspend fun finishModel(task: MeshyTask, stage: GenerationStage) {
@@ -86,16 +118,20 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
     }
 
     private suspend fun waitFor(task: MeshyTask, stage: GenerationStage): MeshyTask {
-        var thumbnail = task.output?.thumbnailUrl
+        // A resumed read must not replace a newer status with the original create response.
+        val knownTask = lastKnownTask?.takeIf { it.id == task.id } ?: task
+        lastKnownTask = knownTask
+        var thumbnail = knownTask.output?.thumbnailUrl
         mutableState.value =
             GenerationState.Generating(
                 stage = stage,
-                progress = task.progress,
+                progress = knownTask.progress,
                 thumbnailUrl = thumbnail,
                 previewFile = previewFile,
             )
-        var final = task
+        var final = knownTask
         client.awaitTask(task.id).collect { update ->
+            lastKnownTask = update
             final = update
             thumbnail = update.output?.thumbnailUrl ?: thumbnail
             mutableState.value =
@@ -115,10 +151,30 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
     }
 
     fun cancel() {
+        val queuedTask = lastKnownTask?.takeIf { it.status == TaskStatus.PENDING }
         job?.cancel()
         job = null
         resumeTask = null
+        lastKnownTask = null
+        previewFile = null
         mutableState.value = GenerationState.Idle
+        if (queuedTask != null) {
+            // Independent cleanup: a new generation must not cancel this refund attempt.
+            viewModelScope.launch {
+                try {
+                    client.deleteTask(id = queuedTask.id)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    // The task may have started since the last read (HTTP 409).
+                    Logger.getLogger(GenerationViewModel::class.java.name).log(
+                        Level.WARNING,
+                        "Could not delete the queued Meshy task; polling has stopped.",
+                        error,
+                    )
+                }
+            }
+        }
     }
 
     fun reportHeight(file: File, height: Float) {
