@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -98,8 +99,10 @@ fun GenerateScreen(
             state.error?.let { message ->
                 Text(text = message, color = MaterialTheme.colorScheme.error)
             }
-            Button(onClick = viewModel::addTextures) { Text("Add textures") }
-            OutlinedButton(onClick = viewModel::discard) { Text("Discard") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = viewModel::addTextures) { Text("Add textures") }
+                OutlinedButton(onClick = viewModel::discard) { Text("Discard") }
+            }
         }
         if (state is GenerationState.Generating) {
             TextButton(onClick = viewModel::cancel) { Text("Stop waiting") }

@@ -283,6 +283,8 @@ its pivot, as can happen after Retexture. The optional `model` intent extra acce
 only GLB filenames directly under `bench/`; other paths are rejected. The default stays
 `bench/model.glb` and CI is unchanged.
 Run the centered variant by hand: `adb shell am start -n dev.sceneview.samples.meshy/.ArBenchActivity --es model bench/model-centered.glb`.
+Add `--ez compare true` to place both chairs side by side on one anchor (they must stand on the same floor), and
+`--ef shadow_intensity 0.9` to try another strength for the contact shadow.
 
 `MeshyArBench` logs once per second: session state, tracked horizontal plane count,
 placed yes/no, model height in meters and `model=<path>`. The
