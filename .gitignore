@@ -16,3 +16,5 @@ proxy/.dev.vars.*
 .env
 .env.*
 meshy-client-ts/dist/
+android/app/src/debug/assets/bench/room.mp4
+captures/

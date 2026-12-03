@@ -1,5 +1,6 @@
 package dev.sceneview.samples.meshy
 
+import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -9,12 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
@@ -29,9 +32,19 @@ import io.github.sceneview.model.restPoseBoundingBox
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberModelLoadState
 import io.github.sceneview.rememberModelLoader
+import java.io.File
+import java.io.FileNotFoundException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
-/** Debug-only, offline entry point. Never creates a Meshy client or spends credits. */
+/**
+ * Debug-only, offline entry point. Never creates a Meshy client or spends credits.
+ *
+ * When the debug assets contain `bench/room.mp4` (an ARCore session recording, added by CI or
+ * copied by hand), the AR session replays it instead of the live camera, so a phone on a stand
+ * or an emulator sees a real room with planes to place on.
+ */
 class ArBenchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +53,7 @@ class ArBenchActivity : ComponentActivity() {
 }
 
 private class BenchState {
+    var replay = "pending"
     var session = "starting"
     var planes = 0
     var anchor by mutableStateOf<Anchor?>(null)
@@ -68,45 +82,73 @@ private fun ArBenchScene() {
     val loaded = rememberModelLoadState(modelLoader = loader, fileLocation = "bench/model.glb")
     val instance = (loaded as? ModelLoadState.Ready)?.instance
     val state = remember { BenchState() }
+    val context = LocalContext.current
+    // null while extracting; then the recording, or no file for the live camera.
+    var playback by remember { mutableStateOf<Result<File?>?>(null) }
+    LaunchedEffect(Unit) {
+        playback = runCatching { extractReplay(context) }
+        state.replay = if (playback?.getOrNull() != null) "yes" else "no"
+    }
     state.height = instance?.model?.restPoseBoundingBox?.halfExtent?.get(1)?.times(2) ?: 0f
     LaunchedEffect(state) {
         while (true) {
             val placed = state.attached && state.anchor?.trackingState == TrackingState.TRACKING
             Log.i(
                 "MeshyArBench",
-                "session=${state.session} planes=${state.planes} " +
+                "replay=${state.replay} session=${state.session} planes=${state.planes} " +
                     "placed=${if (placed) "yes" else "no"} height_m=${state.height}",
             )
             delay(1000)
         }
     }
+    val dataset = playback ?: return
     Box(Modifier.fillMaxSize().onSizeChanged { state.size = it }) {
-        ARSceneView(
-            modifier = Modifier.fillMaxSize(),
-            engine = engine,
-            modelLoader = loader,
-            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
-            planeRenderer = false,
-            onSessionCreated = {
-                state.session = "created"
-                state.anchor = null
-                state.attached = false
-            },
-            onSessionPaused = { state.session = "paused" },
-            onSessionFailed = { state.session = "failed" },
-            onSessionUpdated = { session, frame ->
-                state.update(session = session, frame = frame, modelReady = instance != null)
-            },
-        ) {
-            state.anchor?.let { anchor ->
-                AnchorNode(anchor = anchor) {
-                    instance?.let { model ->
-                        // Preserve the GLB's dimensions: scale 1, no fit-to-unit conversion.
-                        ModelNode(modelInstance = model, apply = { state.attached = true })
+        // ARCore reads the dataset once, before the session starts: key the view on it.
+        key(dataset) {
+            ARSceneView(
+                modifier = Modifier.fillMaxSize(),
+                engine = engine,
+                modelLoader = loader,
+                playbackDataset = dataset.getOrNull(),
+                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
+                planeRenderer = false,
+                onSessionCreated = {
+                    state.session = "created"
+                    state.anchor = null
+                    state.attached = false
+                },
+                onSessionPaused = { state.session = "paused" },
+                onSessionFailed = { state.session = "failed" },
+                onSessionUpdated = { session, frame ->
+                    state.update(session = session, frame = frame, modelReady = instance != null)
+                },
+            ) {
+                state.anchor?.let { anchor ->
+                    AnchorNode(anchor = anchor) {
+                        instance?.let { model ->
+                            // Preserve the GLB's dimensions: scale 1, no fit-to-unit conversion.
+                            ModelNode(modelInstance = model, apply = { state.attached = true })
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Copies the bundled recording out of the APK: ARCore replays from a file path. On API 30
+ * emulators `adb push` cannot write to the app's external files, so the APK carries it.
+ */
+private suspend fun extractReplay(context: Context): File? = withContext(Dispatchers.IO) {
+    val target = File(context.getExternalFilesDir("bench"), "room.mp4")
+    try {
+        context.assets.open("bench/room.mp4").use { input ->
+            if (!target.exists()) target.outputStream().use { input.copyTo(it) }
+        }
+        target
+    } catch (missing: FileNotFoundException) {
+        null
     }
 }
 

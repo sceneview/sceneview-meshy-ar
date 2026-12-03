@@ -31,6 +31,12 @@ jobs:
           cache-dependency-path: |
             proxy/package-lock.json
             meshy-client-ts/package-lock.json
+      # Debug builds replay a recorded room in the AR bench (see ArBenchActivity). The clip is
+      # SceneView's own ARCore recording; it is fetched here instead of living in git.
+      - name: Fetch the AR replay clip
+        run: >-
+          curl -fsSL --retry 3 -o android/app/src/debug/assets/bench/room.mp4
+          https://raw.githubusercontent.com/sceneview/sceneview/v4.79.0/samples/android-demo/src/debug/assets/ar-recordings/bundled-pixel9-sample.mp4
       - name: Check disk and build Android
         working-directory: android
         run: |

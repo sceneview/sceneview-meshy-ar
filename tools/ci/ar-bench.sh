@@ -12,15 +12,16 @@ finish() {
 # Installation, camera and emulator failures are classified by the action before this command.
 # From here on, failure to launch or place is an app failure.
 finish fail 'The bench did not complete.'
-adb logcat -c
+timeout 10 adb logcat -c || true
 if ! timeout 20 adb shell am start -W -n "$LAUNCH_ACTIVITY" > "$AR_OUT/launch.txt" 2>&1; then
   finish fail 'The debug AR activity could not launch.'
   exit 1
 fi
 # At ~1 fps, keep the full hold even if an anchor appears early, so the final frame can render.
 sleep "$HOLD_SECONDS"
-timeout 20 adb logcat -d -v threadtime > "$AR_OUT/logcat.txt"
-timeout 20 adb exec-out screencap -p > "$AR_OUT/last-frame.png"
+# A slow emulator can hit these timeouts: keep going and judge what was captured.
+timeout 60 adb logcat -d -v threadtime > "$AR_OUT/logcat.txt" || true
+timeout 30 adb exec-out screencap -p > "$AR_OUT/last-frame.png" || true
 if ! adb shell pidof "$APP_PACKAGE" > /dev/null; then
   finish fail 'The app process exited during the AR bench.'
   exit 1
