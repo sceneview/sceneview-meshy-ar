@@ -66,7 +66,7 @@ describe("requests", () => {
       target_polycount: 30000,
     });
   });
-  it("uses retexture and preserves the preview UVs", async () => {
+  it("uses retexture with automatic UVs", async () => {
     const h = harness();
     h.fetch.mockResolvedValue(response(task(), 202));
     await h.client.createRefine({ input_task_id: "preview-123", texture_prompt: "oiled walnut" });
@@ -75,7 +75,7 @@ describe("requests", () => {
       input_task_id: "preview-123",
       texture_prompt: "oiled walnut",
       texture_model: "meshy-7",
-      uv_mode: "preserve",
+      uv_mode: "auto",
       enable_pbr: true,
       texture_resolution: "2k",
       target_formats: ["glb"],

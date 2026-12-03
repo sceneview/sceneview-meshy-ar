@@ -7,7 +7,7 @@ Every source path below is relative to the SceneView repository, read at tag
 | --- | --- |
 | `SceneView(autoFitContent = true)`; default environment lighting and camera manipulator; `rememberEngine`, `rememberModelLoader`, `rememberOnGestureListener(onSingleTapConfirmed)` | `sceneview/src/main/java/io/github/sceneview/SceneView.kt` |
 | `rememberModelLoadState(loader, fileLocation)`; `ModelLoadState.Loading`, `.Ready.instance`, `.Failed.error` | `sceneview/src/main/java/io/github/sceneview/ModelLoadState.kt` |
-| `ModelNode(modelInstance, isEditable, apply)` with default scale 1, no `scaleToUnits` or `centerOrigin` | `sceneview/src/main/java/io/github/sceneview/SceneScope.kt` |
+| `ModelNode(modelInstance, isEditable, apply)` with default scale 1 (no `scaleToUnits`) and `centerOrigin = Position(0, -1, 0)` (bottom-center origin) | `sceneview/src/main/java/io/github/sceneview/SceneScope.kt` |
 | `ModelInstance.model` | `sceneview/src/main/java/io/github/sceneview/model/ModelInstance.kt` |
 | `Model.restPoseBoundingBox` (Filament box `halfExtent[1] * 2` gives height) | `sceneview/src/main/java/io/github/sceneview/model/Model.kt` |
 | Runtime `ModelNode` | `sceneview/src/main/java/io/github/sceneview/node/ModelNode.kt` |

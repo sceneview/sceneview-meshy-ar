@@ -49,7 +49,7 @@ class MeshyClientTest {
     }
 
     @Test
-    fun `refine uses retexture and preserves the preview UVs`() = runBlocking {
+    fun `refine uses retexture with automatic UVs`() = runBlocking {
         ClientHarness().use { h ->
             h.server.enqueue(response(body = fixture("pending"), code = 202))
             h.client().createRefine(previewId = "preview-123", texturePrompt = "oiled walnut")
@@ -62,7 +62,7 @@ class MeshyClientTest {
   "input_task_id": "preview-123",
   "texture_prompt": "oiled walnut",
   "texture_model": "meshy-7",
-  "uv_mode": "preserve",
+  "uv_mode": "auto",
   "enable_pbr": true,
   "texture_resolution": "2k",
   "target_formats": [

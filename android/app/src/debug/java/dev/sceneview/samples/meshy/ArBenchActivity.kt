@@ -27,6 +27,7 @@ import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.ar.ARSceneView
+import io.github.sceneview.math.Position
 import io.github.sceneview.model.model
 import io.github.sceneview.model.restPoseBoundingBox
 import io.github.sceneview.rememberEngine
@@ -126,8 +127,12 @@ private fun ArBenchScene() {
                 state.anchor?.let { anchor ->
                     AnchorNode(anchor = anchor) {
                         instance?.let { model ->
-                            // Preserve the GLB's dimensions: scale 1, no fit-to-unit conversion.
-                            ModelNode(modelInstance = model, apply = { state.attached = true })
+                            // Scale 1 keeps the GLB's meters; the origin goes to the model's base.
+                            ModelNode(
+                                modelInstance = model,
+                                centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+                                apply = { state.attached = true },
+                            )
                         }
                     }
                 }

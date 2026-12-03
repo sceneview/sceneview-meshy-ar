@@ -29,6 +29,7 @@ import io.github.sceneview.ModelLoadState
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.node.AnchorNode
 import io.github.sceneview.loaders.ModelLoader
+import io.github.sceneview.math.Position
 import io.github.sceneview.math.Scale
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
@@ -140,6 +141,9 @@ private fun PlacementScene(
                 instance?.let { model ->
                     ModelNode(
                         modelInstance = model,
+                        // Bottom-center origin: the model stands on the plane even if Meshy
+                        // recentered the mesh when it regenerated UVs.
+                        centerOrigin = Position(x = 0f, y = -1f, z = 0f),
                         isEditable = true,
                         apply = {
                             state.modelNode = this

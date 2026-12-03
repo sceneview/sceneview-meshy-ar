@@ -48,8 +48,9 @@ data class RefineRequest(
     @SerialName("input_task_id") val inputTaskId: String,
     @SerialName("texture_prompt") val texturePrompt: String,
     @SerialName("texture_model") val textureModel: String = MOBILE_TEXTURE_MODEL,
-    // Keep the preview's UVs, dimensions and bottom origin through retexturing.
-    @SerialName("uv_mode") val uvMode: String = "preserve",
+    // "auto" keeps usable UVs and regenerates the others. "preserve" fails on tiny UV islands.
+    // Regenerated UVs recenter the mesh: the app re-bottoms it with SceneView's centerOrigin.
+    @SerialName("uv_mode") val uvMode: String = "auto",
     @SerialName("enable_pbr") val enablePbr: Boolean = MOBILE_ENABLE_PBR,
     @SerialName("texture_resolution") val textureResolution: String = MOBILE_TEXTURE_RESOLUTION,
     @SerialName("target_formats") val targetFormats: List<String> = listOf("glb"),

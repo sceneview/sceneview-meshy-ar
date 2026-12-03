@@ -91,7 +91,7 @@ Mobile defaults are documented once per language in
 [`MeshyModels.kt`](android/meshy-client/src/main/kotlin/dev/sceneview/meshy/MeshyModels.kt)
 and [`models.ts`](meshy-client-ts/src/models.ts): 30,000 target remeshed faces,
 2K textures, `auto_size: true`, `origin_at: bottom`, `texture_model: meshy-7`, PBR
-on for refinement, preserved UVs and GLB output only. Plain request data classes
+on for refinement, automatic UVs and GLB output only. Plain request data classes
 and TypeScript interfaces let callers override every option.
 
 Both clients honor `Retry-After`, including before the first poll, default to five
@@ -101,8 +101,9 @@ a lost create response may still mean a billed task. Check the Meshy dashboard
 before generating again. Resume task retries known task reads and downloads.
 Stopping the wait does not cancel the remote task or refund credits.
 
-`auto_size` estimates height in meters; the bottom pivot rests on a surface.
-AR preserves scale **1**, without fit-to-unit normalization. The height readout
+`auto_size` estimates height in meters. The AR node puts the origin at the model's base
+(`centerOrigin`), so it rests on the surface even when retexturing recentered the mesh.
+AR keeps scale **1**, without fit-to-unit normalization. The height readout
 uses the GLB rest-pose bounding box and current scale. Tap to place or move one
 model, drag to re-anchor, twist to rotate and pinch to scale. Reset scale restores
 100%. These are estimated dimensions, not measurements. SceneView's built-in

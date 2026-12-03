@@ -42,8 +42,9 @@ export const TEXT_PREVIEW_DEFAULTS = {
 
 export const REFINE_DEFAULTS = {
   texture_model: MOBILE_TEXTURE_MODEL,
-  // Preserve the preview's UVs, dimensions and bottom origin.
-  uv_mode: "preserve",
+  // "auto" keeps usable UVs and regenerates the others; "preserve" fails on tiny UV islands.
+  // Regenerated UVs recenter the mesh, so a client should re-bottom it before placing it.
+  uv_mode: "auto",
   enable_pbr: MOBILE_ENABLE_PBR,
   texture_resolution: MOBILE_TEXTURE_RESOLUTION,
   target_formats: ["glb"],
