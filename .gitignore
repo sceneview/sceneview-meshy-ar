@@ -1,11 +1,11 @@
 .gradle/
 .kotlin/
 **/build/
-local.properties
+**/local.properties
 .idea/
 *.iml
 .DS_Store
-proxy/node_modules/
+**/node_modules/
 proxy/.wrangler/
 proxy/.dev.vars
 *.log
@@ -15,3 +15,4 @@ proxy/.dev.vars.*
 *.keystore
 .env
 .env.*
+meshy-client-ts/dist/

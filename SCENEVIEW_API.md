@@ -13,7 +13,7 @@ Every source path below is relative to the SceneView repository, read at tag
 | Runtime `ModelNode` | `sceneview/src/main/java/io/github/sceneview/node/ModelNode.kt` |
 | `isEditable`, `isPositionEditable`, `isRotationEditable`, `isScaleEditable`, `scale` | `sceneview/src/main/java/io/github/sceneview/node/Node.kt` |
 | `Scale(1f)` | `sceneview/src/main/java/io/github/sceneview/math/Math.kt` |
-| `ARSceneView(planeFindingMode, planeRenderer, onSessionCreated, onSessionPaused, onSessionUpdated, onGestureListener, onARCoreAvailability, onCameraPermissionStateChanged)`; default camera/ARCore handlers and recovery overlays | `arsceneview/src/main/java/io/github/sceneview/ar/ARSceneView.kt` |
+| `ARSceneView(planeFindingMode, planeRenderer, onSessionCreated, onSessionPaused, onSessionFailed, onSessionUpdated, onGestureListener, onARCoreAvailability, onCameraPermissionStateChanged)`; default camera/ARCore handlers and recovery overlays | `arsceneview/src/main/java/io/github/sceneview/ar/ARSceneView.kt` |
 | `AnchorNode(anchor, apply) { ModelNode(...) }` | `arsceneview/src/main/java/io/github/sceneview/ar/ARSceneScope.kt` |
 | Runtime `AnchorNode.anchor` (replacement detaches the old anchor); editable surface drag/re-anchor | `arsceneview/src/main/java/io/github/sceneview/ar/node/AnchorNode.kt` |
 
@@ -24,3 +24,13 @@ ARCore APIs from the transitive dependency: `Frame.hitTest(MotionEvent)`,
 `rememberModelLoadState` owns and destroys the model when its file changes or the
 screen leaves composition. Model drag delegates to the editable anchor, while
 rotation and scale are applied to the model child.
+
+The debug-only bench uses the same `ARSceneView`, model loading and anchor DSL,
+plus `Frame.hitTest(x, y)` at the measured view center and
+`Session.getAllTrackables(Plane::class.java)`. `Anchor.trackingState` confirms the
+placed anchor is tracking. `rememberModelLoadState` accepts the debug asset path
+`bench/model.glb` directly. Source:
+`android/app/src/debug/java/dev/sceneview/samples/meshy/ArBenchActivity.kt`.
+The interactive scene, tap hit test and overlay are separate functions in
+`android/app/src/main/java/dev/sceneview/samples/meshy/ui/ArPlacementScreen.kt`.
+Neither screen scales the mesh to a unit cube; only the 3D preview fits its camera.

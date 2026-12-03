@@ -1,6 +1,6 @@
 # Mock model
 
-`mock/model.glb` is `khronos_sheen_chair.glb` from SceneView's demo assets,
+`model.glb` is `khronos_sheen_chair.glb` from SceneView's demo assets,
 originally Sheen Chair by Wayfair / Eric Chadwick, distributed under CC0.
 
 Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair

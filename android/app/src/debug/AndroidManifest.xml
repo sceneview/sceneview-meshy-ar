@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".ArBenchActivity"
+            android:exported="true"
+            android:label="Meshy AR bench" />
+    </application>
+</manifest>
