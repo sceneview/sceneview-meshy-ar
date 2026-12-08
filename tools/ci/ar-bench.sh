@@ -13,7 +13,10 @@ finish() {
 # From here on, failure to launch or place is an app failure.
 finish fail 'The bench did not complete.'
 timeout 10 adb logcat -c || true
-if ! timeout 20 adb shell am start -W -n "$LAUNCH_ACTIVITY" > "$AR_OUT/launch.txt" 2>&1; then
+# Optional: BENCH_MODEL names another GLB under bench/ (the app validates the path).
+model_args=()
+if [[ -n "${BENCH_MODEL:-}" ]]; then model_args=(--es model "$BENCH_MODEL"); fi
+if ! timeout 20 adb shell am start -W -n "$LAUNCH_ACTIVITY" "${model_args[@]}" > "$AR_OUT/launch.txt" 2>&1; then
   finish fail 'The debug AR activity could not launch.'
   exit 1
 fi
