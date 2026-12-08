@@ -21,6 +21,16 @@ This variant exercises bottom alignment after a texture pass recenters a mesh.
 These offline assets are used only in debug builds. Its generic path allows replacing
 it with a Meshy-generated GLB once credits are available; update this credit then.
 
+# Meshy bench model (`meshy-astronaut.glb`)
+
+A stylized chibi astronaut generated with Meshy (Meshy 7.5, Image to 3D with PBR textures)
+by Thomas Gorisse on December 7, 2026, then reduced with Meshy Remesh to 30,000 triangles
+(9.1 MB). Meshy's web export has no real-world size (the raw file stands 1.90 m tall), so a root
+node scales it to 25 cm, the height of a vinyl figure; Meshy's export dialog offers the same "Resize". Generated on Meshy's free plan, so it is licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): credit "Thomas Gorisse, made with Meshy".
+Run it with `--es model bench/meshy-astronaut.glb`, or dispatch the CI workflow with
+`model: bench/meshy-astronaut.glb`.
+
 # AR bench recording (`room.mp4`, not in git)
 
 An 18-second ARCore session recording of a room, made on a Pixel 9 by the SceneView project
