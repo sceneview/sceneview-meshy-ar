@@ -84,6 +84,7 @@ jobs:
           package: dev.sceneview.samples.meshy
           launch-activity: dev.sceneview.samples.meshy/.ArBenchActivity
           api-level: '30'
-          hold-seconds: '60'
+          # The character run walks twice, then plays a 5 s action and returns to Idle.
+          hold-seconds: ${{ matrix.character == 1 && '100' || '60' }}
           command: bash "$GITHUB_WORKSPACE/tools/ci/ar-bench.sh"
           artifact-name: meshy-ar-bench-${{ matrix.character }}
