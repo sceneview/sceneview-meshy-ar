@@ -1,0 +1,18 @@
+{
+  "id": "0199a8f6-3d27-7c2e-9b41-6e0c5d2f8a13",
+  "type": "rig",
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "created_at": 1790640079880,
+  "expires_at": 1790899289520,
+  "task_error": null,
+  "output": {
+    "rigged_character_glb_url": "https://assets.meshy.ai/rig.glb",
+    "rigged_character_fbx_url": null,
+    "basic_animations": {
+      "walking_glb_url": "https://assets.meshy.ai/walk.glb",
+      "running_glb_url": "https://assets.meshy.ai/run.glb",
+      "walking_armature_glb_url": null
+    }
+  }
+}

@@ -18,6 +18,61 @@ floor in AR at its estimated real-world size, with
 
 The Meshy API key never ships in the app: a small Cloudflare Worker holds it.
 
+## Bring it to life
+
+After a textured **humanoid in a T-pose or A-pose** is ready, tap **Bring it to life**.
+The sample rigs it at **1.7 m**, downloads Walking and Running, then requests a
+merged GLB with Idle, Big Wave Hello and Arm Circle Shuffle. Tap the floor to place;
+a second floor tap turns the character and walks there. Targets beyond 2.5 m run.
+Wave and Dance play once and return to Idle. **Make it…** creates a swift Text to
+Motion task, applies it to the same rig and plays the downloaded clip at the
+character's current position. It never sends a Meshy key from the app.
+
+The extra cost per character is **14 credits**: rigging 5 + three library clips
+3 × 3. Including the existing preview and textures, that is **29 credits**.
+Each **Make it…** costs **6** (swift motion 3 + animation 3). The clients also expose
+the optional **1-credit rigging check**; the UI goes straight to rigging.
+A `model_not_riggable` failure refunds rigging. Props, pedestals, touching limbs and
+models above 380,000 triangles are unsuitable. The existing 30,000-triangle target
+is below that limit. Sources: [Rigging](https://docs.meshy.ai/api/v2/rigging.md),
+[Animation](https://docs.meshy.ai/api/v2/animation.md),
+[Text to Motion](https://docs.meshy.ai/api/v2/text-to-motion.md).
+
+`character/CharacterMotion.kt` owns turning, stride speed, arrival and one-shot
+state transitions, with JVM tests. `GlbGaits.kt` removes net horizontal root travel
+and samples named foot/toe joints near their ground contact to estimate stride
+from the GLB in meters. Movement and playback slow together on arrival; tracking
+loss pauses both. No fit-to-unit scaling is applied. The model and contact shadow
+are siblings under one moving parent. SceneView 4.79.0 has no ModelNode cross-fade;
+transitions switch clips, and GLBs are loaded before movement begins.
+
+Gait estimation needs named foot/toe joints and embedded float animation tracks.
+Unsupported rigs fail explicitly. Grounded-foot velocity is an estimate: visually
+check real Meshy exports for foot sliding, root rotation and pose discontinuities
+on a phone before claiming production-quality locomotion. The CI Fox demonstrates
+the mechanics; its Wave/Dance aliases replay Survey, not actual Meshy actions.
+
+For **real** character tasks, bind a Worker KV namespace named `TASKS` before
+starting generation. The Worker records every accepted task with a three-day TTL;
+new paid routes reject IDs absent from that flow. Create the namespace with
+`npx wrangler kv namespace create TASKS`, then add the returned ID to
+`proxy/wrangler.toml`:
+
+```toml
+[[kv_namespaces]]
+binding = "TASKS"
+id = "YOUR_NAMESPACE_ID"
+```
+
+Without this binding the existing generation routes still work; character POSTs
+fail closed with `task_store_missing`. Mock mode needs neither KV nor a key.
+The server allows only action IDs **0, 28, 63**, heights **0.2–2.5 m**, at most ten
+distinct actions, and motion prompts of 1–400 characters with 2–10 seconds in
+half-second steps. It forces swift mode and drops extra paid options. This is a
+sample-wide provenance boundary; add authenticated user ownership and quotas for
+a public service. KV propagation can briefly delay dependent requests across regions;
+retry a rejected request only after an explicit error, never after a lost POST response.
+
 ## Repository layout
 
 ```text
@@ -34,7 +89,8 @@ Android app ── no API credentials ──▶ signed GLB / thumbnail URL
 ```
 
 The proxy injects its server secret and allows only `POST /openapi/v2/text-to-3d`,
-`POST /openapi/v2/retexture`, `GET /openapi/v2/tasks/:id` and
+`POST /openapi/v2/retexture`, the character routes described above,
+`GET /openapi/v2/animations/library`, `GET /openapi/v2/tasks/:id` and
 `DELETE /openapi/v2/tasks/:id`. It rebuilds paid request bodies from shared
 TypeScript defaults: only `prompt` is accepted for a preview, and only
 `input_task_id` and `texture_prompt` for retexturing. Extra fields, including texture
@@ -227,10 +283,17 @@ checks the mock-only endpoint first so that it can never spend credits:
 ## AR test in CI, without a phone
 
 Every pull request builds the debug APK and runs the JVM tests, lint and both
-TypeScript suites. On pushes to `main` and on manual runs, a second job starts a real
+TypeScript suites. On pull requests, pushes to `main` and manual runs, a second job starts a real
 ARCore session on an Android emulator with
 [`sceneview/ar-emulator-action@v1.0.0`](https://github.com/sceneview/ar-emulator-action/tree/v1.0.0)
 (API 30, x86_64). It uses no secrets and no Meshy credits.
+
+CI also runs a second AR matrix entry with `--ez live_character true`: the licensed
+Fox is placed in the replayed room, walks to two targets, plays one action and
+returns to Idle using the production controller and renderer. The script requires
+all five milestone logs and captures a frame at each stage. The
+`meshy-ar-bench-1` artifact contains those frames; `meshy-ar-bench-0` retains the
+original static placement bench. No Meshy account or credits are involved.
 
 The debug-only `ArBenchActivity` replays an ARCore recording of a real room (from the
 SceneView repository), loads a bundled GLB, hit-tests the floor and anchors the model.
@@ -280,6 +343,9 @@ The code is licensed under the [Apache License 2.0](LICENSE), like SceneView.
 
 Bundled assets keep their own licenses:
 
+- Animated Fox (mock and bench): CC BY 4.0, PixelMannen, Tom Kranis,
+  Asobo Studio and scurest; converted to meters and given fixture clip aliases.
+  See [mock credits](proxy/mock/CREDITS.md).
 - Sheen Chair (mock and bench): CC0, Wayfair / Eric Chadwick, via
   [Khronos glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair).
   See [mock credits](proxy/mock/CREDITS.md).

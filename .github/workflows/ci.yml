@@ -63,7 +63,9 @@ jobs:
 
   ar:
     needs: build
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    strategy:
+      matrix:
+        character: [0, 1]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,6 +77,7 @@ jobs:
       - uses: sceneview/ar-emulator-action@v1.0.0
         env:
           BENCH_MODEL: ${{ inputs.model }}
+          BENCH_CHARACTER: ${{ matrix.character }}
         with:
           app-apk: android/app/build/outputs/apk/debug/app-debug.apk
           package: dev.sceneview.samples.meshy
@@ -82,4 +85,4 @@ jobs:
           api-level: '30'
           hold-seconds: '60'
           command: bash "$GITHUB_WORKSPACE/tools/ci/ar-bench.sh"
-          artifact-name: meshy-ar-bench
+          artifact-name: meshy-ar-bench-${{ matrix.character }}

@@ -16,9 +16,31 @@ timeout 10 adb logcat -c || true
 # Optional: BENCH_MODEL names another GLB under bench/ (the app validates the path).
 model_args=()
 if [[ -n "${BENCH_MODEL:-}" ]]; then model_args=(--es model "$BENCH_MODEL"); fi
+if [[ "${BENCH_CHARACTER:-0}" == 1 ]]; then model_args+=(--ez live_character true); fi
 if ! timeout 20 adb shell am start -W -n "$LAUNCH_ACTIVITY" "${model_args[@]}" > "$AR_OUT/launch.txt" 2>&1; then
   finish fail 'The debug AR activity could not launch.'
   exit 1
+fi
+# Character run: capture each observed stage, and require the complete ordered sequence.
+if [[ "${BENCH_CHARACTER:-0}" == 1 ]]; then
+  deadline=$((SECONDS + HOLD_SECONDS))
+  for stage in placed walk-1 walk-2 action complete; do
+    while (( SECONDS < deadline )); do
+      timeout 10 adb logcat -d -s MeshyLiveBench:I > "$AR_OUT/live-logcat.txt" || true
+      if rg -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then break; fi
+      sleep 1
+    done
+    if ! rg -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then
+      finish fail "Character bench did not reach $stage with a replayed room."
+      exit 1
+    fi
+    timeout 30 adb exec-out screencap -p > "$AR_OUT/$stage.png" || true
+    if [[ ! -s "$AR_OUT/$stage.png" ]]; then finish fail "Missing $stage frame."; exit 1; fi
+  done
+  timeout 30 adb logcat -d -v threadtime > "$AR_OUT/logcat.txt" || true
+  adb shell pidof "$APP_PACKAGE" > /dev/null
+  finish pass 'Character placed, walked to two targets, played an action and returned to Idle. Inspect captured frames.'
+  exit 0
 fi
 # At ~1 fps, keep the full hold even if an anchor appears early, so the final frame can render.
 # The replayed camera moves through the room: two earlier frames show the same anchored model

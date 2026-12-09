@@ -72,6 +72,14 @@ export interface TaskError {
 export interface TaskOutput {
   model_urls?: { glb?: string | null } | null;
   thumbnail_url?: string | null;
+  rigged_character_glb_url?: string | null;
+  basic_animations?: { walking_glb_url?: string | null; running_glb_url?: string | null } | null;
+  animation_glb_url?: string | null;
+  motion_url?: string | null;
+  riggable?: boolean;
+  animatable?: boolean;
+  animation_type?: string;
+  reasons?: { code: string; message: string }[];
 }
 
 /** Unified v2 task; future status strings remain pollable until the overall deadline. */
@@ -93,4 +101,32 @@ export interface ApiError {
   code?: string | null;
   message?: string;
   doc_url?: string | null;
+}
+
+/** Rigging docs: "The character must face the +Z axis"; maximum 380,000 triangles.
+ * https://docs.meshy.ai/api/v2/rigging.md
+ */
+export type RiggingRequest = ({ input_task_id: string; model_url?: never } |
+  { model_url: string; input_task_id?: never }) & {
+  animation_type?: "biped" | "quadruped";
+  height_meters?: number;
+};
+/** https://docs.meshy.ai/api/v2/rigging-check.md: output has no file URLs. */
+export interface RiggingCheckRequest { input_task_id: string }
+/** Animation docs: "Send exactly one of action_id, action_ids, and motion_task_id".
+ * https://docs.meshy.ai/api/v2/animation.md
+ */
+export type AnimationRequest = { rig_task_id: string } & (
+  { action_id: number; action_ids?: never; motion_task_id?: never } |
+  { action_ids: number[]; action_id?: never; motion_task_id?: never } |
+  { motion_task_id: string; action_id?: never; action_ids?: never }
+);
+/** Text to Motion docs: "from 2 to 10 in steps of 0.5" seconds, at most 400 characters.
+ * https://docs.meshy.ai/api/v2/text-to-motion.md
+ */
+export interface TextToMotionRequest { prompt: string; duration: number; mode?: "swift" | "prime" }
+/** Free array response; key is the GLB clip name. */
+export interface LibraryAnimation {
+  action_id: number; name: string; key: string; category: string; sub_category: string;
+  preview_url: string; rig_type: "biped" | "quadruped";
 }

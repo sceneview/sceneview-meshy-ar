@@ -45,6 +45,7 @@ android {
 
 dependencies {
     implementation(project(":meshy-client"))
+    implementation(libs.serialization.json)
     implementation(libs.sceneview.ar)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)

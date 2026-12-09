@@ -26,6 +26,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.sceneview.meshy.MeshyClient
 import dev.sceneview.samples.meshy.ui.ArPlacementScreen
 import dev.sceneview.samples.meshy.ui.GenerateScreen
+import dev.sceneview.samples.meshy.ui.LiveCharacterScreen
+import dev.sceneview.samples.meshy.character.CharacterViewModel
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -38,7 +40,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 val generation: GenerationViewModel =
                     viewModel(factory = GenerationFactory(cacheDir))
-                SampleContent(generation)
+                val character: CharacterViewModel = viewModel(factory = GenerationFactory(cacheDir))
+                SampleContent(generation, character)
             }
         }
     }
@@ -52,23 +55,28 @@ private class GenerationFactory(private val cacheDir: File) : ViewModelProvider.
                 baseUrl = BuildConfig.MESHY_PROXY_URL,
                 headers = mapOf("X-App-Token" to BuildConfig.MESHY_APP_TOKEN),
             )
-        return GenerationViewModel(client = client, cacheDir = cacheDir) as T
+        return (if (modelClass == CharacterViewModel::class.java) CharacterViewModel(client, cacheDir)
+            else GenerationViewModel(client = client, cacheDir = cacheDir)) as T
     }
 }
 
 @Composable
-private fun SampleContent(generation: GenerationViewModel) {
+private fun SampleContent(generation: GenerationViewModel, character: CharacterViewModel) {
     val state by generation.state.collectAsStateWithLifecycle()
     var arFile by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(enabled = arFile != null) { arFile = null }
+    var live by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = arFile != null || live) { arFile = null; live = false }
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             val path = arFile
-            if (path == null) {
+            if (live) {
+                LiveCharacterScreen(character, onBack = { live = false })
+            } else if (path == null) {
                 GenerateScreen(
                     state = state,
                     viewModel = generation,
                     onPlace = { arFile = it.absolutePath },
+                    onBringToLife = { character.begin(it); live = true },
                 )
             } else {
                 ArPlacementScreen(file = File(path), onBack = { arFile = null })

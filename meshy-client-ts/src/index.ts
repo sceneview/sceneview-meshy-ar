@@ -3,7 +3,8 @@ import {
   REFINE_DEFAULTS,
   TASK_TIMEOUT_MILLIS,
   TEXT_PREVIEW_DEFAULTS,
-  type ApiError,
+  type ApiError, type RiggingRequest, type RiggingCheckRequest, type AnimationRequest,
+  type TextToMotionRequest, type LibraryAnimation,
   type MeshyTask,
   type RefineRequest,
   type TaskError,
@@ -157,7 +158,7 @@ export class MeshyClient {
    */
   async downloadGlb(task: MeshyTask, signal?: AbortSignal): Promise<ArrayBuffer> {
     validId(task.id);
-    const url = task.output?.model_urls?.glb;
+    const url = task.output?.model_urls?.glb ?? task.output?.animation_glb_url ?? task.output?.rigged_character_glb_url;
     if (!url) throw new MeshyException("BadRequest", "Task has no GLB output.");
     return this.retry(async () => {
       // Signed URLs go directly to storage.
@@ -179,6 +180,56 @@ export class MeshyClient {
         );
       }
       return bytes;
+    }, signal);
+  }
+
+  /** Creates are billable and never retried. The proxy accepts only its own task IDs. */
+  createRigging(request: RiggingRequest, signal?: AbortSignal): Promise<MeshyTask> {
+    if ((request.input_task_id !== undefined) === (request.model_url !== undefined))
+      throw new TypeError("Send exactly one model source.");
+    if (request.input_task_id !== undefined) validId(request.input_task_id);
+    const body = { animation_type: "biped", height_meters: 1.7, ...request };
+    if (!["biped", "quadruped"].includes(body.animation_type) ||
+      !Number.isFinite(body.height_meters) || body.height_meters <= 0)
+      throw new TypeError("Invalid rig settings.");
+    return this.create("rigging", body, signal);
+  }
+  createRiggingCheck(request: RiggingCheckRequest, signal?: AbortSignal): Promise<MeshyTask> {
+    validId(request.input_task_id);
+    return this.create("rigging/check", request, signal);
+  }
+  createAnimation(request: AnimationRequest, signal?: AbortSignal): Promise<MeshyTask> {
+    validId(request.rig_task_id);
+    if ([request.action_id, request.action_ids, request.motion_task_id].filter(v => v !== undefined).length !== 1)
+      throw new TypeError("Send exactly one animation source.");
+    const ids = request.action_ids ?? (request.action_id === undefined ? [] : [request.action_id]);
+    if ((request.action_ids !== undefined && ids.length === 0) || ids.length > 10 ||
+      new Set(ids).size !== ids.length || ids.some(id => !Number.isInteger(id) || id < 0))
+      throw new TypeError("Use up to ten distinct action IDs.");
+    if (request.motion_task_id !== undefined) validId(request.motion_task_id);
+    return this.create("animations", request, signal);
+  }
+  createTextToMotion(request: TextToMotionRequest, signal?: AbortSignal): Promise<MeshyTask> {
+    if (!request.prompt.trim() || request.prompt.length > 400 ||
+      !Number.isFinite(request.duration) || request.duration < 2 || request.duration > 10 ||
+      request.duration * 2 % 1 !== 0 || !["swift", "prime"].includes(request.mode ?? "swift"))
+      throw new TypeError("Use 1–400 characters and 2–10 seconds in half-second steps.");
+    return this.create("text-to-motion", { ...request, mode: request.mode ?? "swift" }, signal);
+  }
+  /** Free authenticated read; the response is an array, not a task. */
+  listAnimations(signal?: AbortSignal): Promise<LibraryAnimation[]> {
+    return this.retry(async () => {
+      const response = await this.fetchResponse(this.base + "/openapi/v2/animations/library", {
+        headers: this.headers, signal, redirect: "error", credentials: "omit",
+      });
+      await checkStatus(response);
+      try {
+        const library = await response.json();
+        if (!Array.isArray(library)) throw new TypeError("Expected an animation array.");
+        return library as LibraryAnimation[];
+      } catch (cause) {
+        throw new MeshyException("Network", "Invalid library response.", { cause });
+      }
     }, signal);
   }
 

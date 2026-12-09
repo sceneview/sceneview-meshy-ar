@@ -111,6 +111,14 @@ data class MeshyTask(
 data class TaskOutput(
     @SerialName("model_urls") val modelUrls: ModelUrls? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
+    @SerialName("rigged_character_glb_url") val riggedCharacterGlbUrl: String? = null,
+    @SerialName("basic_animations") val basicAnimations: BasicAnimations? = null,
+    @SerialName("animation_glb_url") val animationGlbUrl: String? = null,
+    @SerialName("motion_url") val motionUrl: String? = null,
+    val riggable: Boolean? = null,
+    val animatable: Boolean? = null,
+    @SerialName("animation_type") val animationType: String? = null,
+    val reasons: List<RiggingReason> = emptyList(),
 )
 
 /** GLB location from a successful generation. */
@@ -172,3 +180,60 @@ sealed class MeshyException(message: String, cause: Throwable? = null) : Excepti
         cause: Throwable? = null,
     ) : MeshyException(message, cause)
 }
+
+/** Rigging docs: "The character must face the +Z axis"; at most 380,000 triangles.
+ * https://docs.meshy.ai/api/v2/rigging.md
+ * Exactly one source is required. height_meters sets the rig's real height; files use meters.
+ */
+@Serializable
+data class RiggingRequest(
+    @SerialName("input_task_id") val inputTaskId: String? = null,
+    @SerialName("model_url") val modelUrl: String? = null,
+    @SerialName("animation_type") val animationType: String = "biped",
+    @SerialName("height_meters") val heightMeters: Float = 1.7f,
+)
+
+/** Rigging Check docs: "output has no file URLs". Costs one credit.
+ * https://docs.meshy.ai/api/v2/rigging-check.md
+ */
+@Serializable
+data class RiggingCheckRequest(@SerialName("input_task_id") val inputTaskId: String)
+@Serializable data class RiggingReason(val code: String, val message: String)
+@Serializable
+data class BasicAnimations(
+    @SerialName("walking_glb_url") val walkingGlbUrl: String? = null,
+    @SerialName("running_glb_url") val runningGlbUrl: String? = null,
+)
+
+/** Animation docs: "Send exactly one of action_id, action_ids, and motion_task_id".
+ * Up to ten distinct actions become one GLB, one clip per action. Motion expires in three days.
+ * https://docs.meshy.ai/api/v2/animation.md
+ */
+@Serializable
+data class AnimationRequest(
+    @SerialName("rig_task_id") val rigTaskId: String,
+    @SerialName("action_id") val actionId: Int? = null,
+    @SerialName("action_ids") val actionIds: List<Int>? = null,
+    @SerialName("motion_task_id") val motionTaskId: String? = null,
+)
+
+/** Text to Motion docs: "from 2 to 10 in steps of 0.5" seconds, prompt at most 400 characters.
+ * Swift is this client's cheaper default; apply output through Animation.motion_task_id.
+ * https://docs.meshy.ai/api/v2/text-to-motion.md
+ */
+@Serializable
+data class TextToMotionRequest(val prompt: String, val duration: Float = 4f, val mode: String = "swift")
+
+/** Free library response is an array, ordered by action_id. Clip names use the key.
+ * https://docs.meshy.ai/api/v2/animation.md#list-animations
+ */
+@Serializable
+data class LibraryAnimation(
+    @SerialName("action_id") val actionId: Int,
+    val name: String,
+    val key: String,
+    val category: String = "",
+    @SerialName("sub_category") val subCategory: String = "",
+    @SerialName("preview_url") val previewUrl: String = "",
+    @SerialName("rig_type") val rigType: String = "biped",
+)

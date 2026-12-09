@@ -52,6 +52,7 @@ fun GenerateScreen(
     state: GenerationState,
     viewModel: GenerationViewModel,
     onPlace: (File) -> Unit,
+    onBringToLife: (String) -> Unit,
 ) {
     var prompt by rememberSaveable { mutableStateOf("") }
     val busy = state is GenerationState.Submitting || state is GenerationState.Generating
@@ -114,6 +115,10 @@ fun GenerateScreen(
                 onHeight = { viewModel.reportHeight(file = modelFile, height = it) },
                 onPlace = { onPlace(modelFile) },
             )
+        }
+        if (state is GenerationState.Ready && state.taskId != null) {
+            Text("For a humanoid in a T-pose or A-pose: rig at 1.7 m, then add Idle, Wave and Dance. 14 additional credits.")
+            OutlinedButton(onClick = { onBringToLife(state.taskId) }) { Text("Bring it to life") }
         }
         Text(
             text =

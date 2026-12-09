@@ -31,6 +31,9 @@ import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import dev.sceneview.samples.meshy.ui.LiveCharacterScene
+import dev.sceneview.samples.meshy.character.CharacterAssets
+import dev.sceneview.samples.meshy.character.GlbGaits
 import dev.sceneview.samples.meshy.ui.AR_SHADOW_INTENSITY
 import dev.sceneview.samples.meshy.ui.FloorContactShadow
 import io.github.sceneview.ModelLoadState
@@ -65,8 +68,11 @@ class ArBenchActivity : ComponentActivity() {
         val shadow = intent.getFloatExtra("shadow_intensity", AR_SHADOW_INTENSITY)
         // Optional: --ez compare true places the recentered copy next to the model, same anchor.
         val compare = intent.getBooleanExtra("compare", false)
+        val live = intent.getBooleanExtra("live_character", false)
         setContent {
-            MaterialTheme { ArBenchScene(model = model, shadowIntensity = shadow, compare = compare) }
+            MaterialTheme {
+                if (live) LiveBenchScene() else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+            }
         }
     }
 }
@@ -243,4 +249,26 @@ private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, on
         centerOrigin = Position(x = 0f, y = -1f, z = 0f),
         apply = { onAttached() },
     )
+}
+
+/** Uses the production controller/renderer, the same room and a licensed local animated GLB. */
+@Composable
+private fun LiveBenchScene() {
+    val context = LocalContext.current
+    var prepared by remember { mutableStateOf<Result<Pair<CharacterAssets, File?>>?>(null) }
+    LaunchedEffect(Unit) {
+        prepared = runCatching {
+            withContext(Dispatchers.IO) {
+                val source = File(context.cacheDir, "bench-character.glb")
+                context.assets.open("bench/character.glb").use { input -> source.outputStream().use { input.copyTo(it) } }
+                fun prepare(name: String) = GlbGaits.prepare(source, File(context.cacheDir, "bench-$name.glb"))
+                CharacterAssets("offline", prepare("idle"), prepare("walk"), prepare("run"),
+                    listOf("Big_Wave_Hello")) to extractReplay(context)
+            }
+        }
+        prepared?.exceptionOrNull()?.let { Log.e("MeshyLiveBench", "preparation failed", it) }
+    }
+    val pair = prepared?.getOrNull()
+    if (pair != null) LiveCharacterScene(assets = pair.first, playback = pair.second, scripted = true,
+        onBenchEvent = { event -> Log.i("MeshyLiveBench", "event=$event replay=${pair.second != null}") })
 }

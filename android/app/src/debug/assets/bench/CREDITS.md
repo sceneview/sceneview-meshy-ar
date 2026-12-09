@@ -36,3 +36,12 @@ An 18-second ARCore session recording of a room, made on a Pixel 9 by the SceneV
 (Apache 2.0): `samples/android-demo/src/debug/assets/ar-recordings/bundled-pixel9-sample.mp4`
 in https://github.com/sceneview/sceneview at tag v4.79.0. CI downloads it before the debug
 build; copy it here by hand to replay it on a phone. Without it, the bench uses the live camera.
+
+# Animated character (`character.glb`)
+
+Khronos Fox, CC BY 4.0: PixelMannen (model), Tom Kranis (animation), Asobo Studio
+and scurest (glTF adaptation). Converted from centimeters to meters and given
+fixture clip aliases. Wave and Dance aliases replay Survey in this offline fixture.
+Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
+License: https://creativecommons.org/licenses/by/4.0/
+See `proxy/mock/CREDITS.md` for the same asset's changes and attribution.
