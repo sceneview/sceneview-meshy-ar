@@ -1,50 +1,58 @@
-# SceneView × Meshy
+# SceneView × Meshy: from a text prompt to a model on your floor in AR
 
-Generate a preview mesh from a prompt, review it in 3D, choose whether to add PBR
-textures, then place the textured model on a horizontal AR surface. Kotlin, Compose, Material 3,
-SceneView **4.79.0**, Meshy API v2. Apache 2.0.
+An Android sample in Kotlin and Jetpack Compose. It generates a 3D model from a text
+prompt with the [Meshy API](https://docs.meshy.ai/), lets the user review the
+untextured mesh before paying for textures, and places the textured model on a real
+floor in AR at its estimated real-world size, with
+[SceneView](https://github.com/sceneview/sceneview) **4.79.0**.
+
+## What it does
+
+1. The user types a prompt, for example "a wooden dining chair".
+2. Meshy **Text to 3D** returns an untextured preview mesh, shown in a 3D viewer.
+3. **Add textures** starts a Meshy **Retexture** task (PBR, 2K). **Discard** stops
+   there and spends nothing more.
+4. The textured GLB is downloaded and its estimated height is shown in meters.
+5. **Place in AR** opens the camera, detects the floor, and a tap anchors the model
+   at scale 1 (one unit is one meter).
+
+The Meshy API key never ships in the app: a small Cloudflare Worker holds it.
+
+## Repository layout
 
 ```text
-android/          Gradle app and reusable Kotlin/JVM meshy-client
-meshy-client-ts/  Dependency-free fetch client for servers
-proxy/            Cloudflare Worker with an allow-list and offline mock
-tools/ci/        AR placement verdict script
+android/          Android app, plus meshy-client, a plain Kotlin/JVM Meshy client
+meshy-client-ts/  The same client in TypeScript for servers (fetch only, no dependencies)
+proxy/            Cloudflare Worker: holds the API key, allow-list, offline mock mode
+tools/ci/         AR bench script used by CI
 ```
 
-This layout leaves room for a later iOS sample using the same proxy and API shape.
-
 ```text
-Android app ── task JSON + optional X-App-Token ──▶ Worker proxy ── Bearer secret ──▶ Meshy
+Android app ── task JSON + optional X-App-Token ──▶ Worker proxy ── Bearer secret ──▶ Meshy API
 Android app ◀──────────────── task status + signed asset URLs ────────────────────────┘
 Android app ── no API credentials ──▶ signed GLB / thumbnail URL
 ```
 
-An app must never embed a Meshy API key. The proxy injects its server secret and
-allows only `POST /openapi/v2/text-to-3d`, `POST /openapi/v2/retexture`,
-`GET /openapi/v2/tasks/:id` and `DELETE /openapi/v2/tasks/:id`.
-It rebuilds paid request bodies from shared TypeScript defaults: only `prompt` is
-accepted for preview creation, and only `input_task_id` and `texture_prompt` for
-retexturing. Extra fields, including texture resolution and output formats, are
-dropped. Prompts must contain 1–800 characters and task IDs must match
-`[A-Za-z0-9][A-Za-z0-9_-]{0,199}`; invalid inputs return 400.
-CI never calls Meshy or spends credits.
+The proxy injects its server secret and allows only `POST /openapi/v2/text-to-3d`,
+`POST /openapi/v2/retexture`, `GET /openapi/v2/tasks/:id` and
+`DELETE /openapi/v2/tasks/:id`. It rebuilds paid request bodies from shared
+TypeScript defaults: only `prompt` is accepted for a preview, and only
+`input_task_id` and `texture_prompt` for retexturing. Extra fields, including texture
+resolution and output formats, are dropped. Prompts must contain 1–800 characters and
+task IDs must match `[A-Za-z0-9][A-Za-z0-9_-]{0,199}`; invalid inputs return 400.
 
-## Run locally
+## Requirements
 
-Use JDK **21** (the Kotlin toolchain and CI version), Android SDK **37**, and
-**Android Studio Rabbit 2 (2026.2.2)** or newer with AGP 9.5 support. The project
-pins AGP **9.5.2** and Gradle in `android/gradle/libs.versions.toml` and the wrapper.
-See Google's [Studio/AGP compatibility table](https://developer.android.com/build/releases/about-agp).
+- JDK **21**, Android SDK **37**, and an Android Studio version that supports
+  AGP **9.5** (the project pins AGP 9.5.2 in `android/gradle/libs.versions.toml`;
+  see Google's [Studio/AGP compatibility table](https://developer.android.com/build/releases/about-agp)).
+- Node **22.12+** (or 24.x, 26+) for the proxy and the tests of the TypeScript client.
+  The built TypeScript client runs on Node 20+.
+- An ARCore-compatible phone for AR. The 3D viewer works without ARCore.
 
-| Folder | Node requirement |
-| --- | --- |
-| `proxy/` | Node 22.12+ on the 22 line, 24.x or 26+ for Wrangler and Vitest |
-| `meshy-client-ts/` | Same Node versions for development/tests (Vitest); Node 20+ for the built client |
+## Run it without a Meshy account (mock mode)
 
-CI uses JDK 21 and Node 22 for both folders. The TypeScript client has no runtime
-dependencies. AR requires an ARCore-compatible device; the 3D viewer works without ARCore.
-
-1. Start the mock proxy, without an account or credits:
+1. Start the proxy in mock mode. It costs nothing and needs no key:
 
    ```sh
    cd proxy
@@ -52,123 +60,107 @@ dependencies. AR requires an ARCore-compatible device; the 3D viewer works witho
    npm run dev -- --var MOCK:1
    ```
 
-   Mock mode is enabled only by `MOCK=1` (`--var MOCK:1`). Without that setting
-   or a `MESHY_API_KEY`, every API route returns HTTP 500:
+   Mock tasks progress for eight seconds and return a bundled CC0 Sheen Chair, for
+   previews and textured models alike: mock mode tests task handling, not generation.
+   A prompt containing the word `fail` produces a task error. Mock mode is enabled
+   only by `MOCK=1`. Without it and without a `MESHY_API_KEY`, every API route
+   returns HTTP 500 with the code `proxy_not_configured`.
 
-   ```json
-   {
-     "type": "server_error",
-     "code": "proxy_not_configured",
-     "message": "Set the MESHY_API_KEY secret, or run with --var MOCK:1."
-   }
-   ```
-
-   Mock tasks progress for eight seconds and return a bundled CC0 Sheen Chair.
-   A prompt containing the word `fail` produces a task error. The mock returns
-   the same textured chair for previews and refinements; it tests task handling,
-   not generation, and omits thumbnails.
-
-2. Choose your USB device explicitly and forward localhost:
+2. Forward the proxy port to your USB device:
 
    ```sh
    adb -s YOUR_DEVICE_SERIAL reverse tcp:8787 tcp:8787
    ```
 
-3. Open `android/` in Android Studio. Set `sdk.dir` in the gitignored
-   `android/local.properties` if needed, or build from `android/`:
+3. Open `android/` in Android Studio and run the `app` configuration, or build from
+   the command line:
 
    ```sh
    cd android
-   df -h /  # Stop if less than 9 GiB is available.
-   ./gradlew --no-daemon :app:assembleDebug
+   ./gradlew :app:assembleDebug
    adb -s YOUR_DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 
-   The APK path from the repository root is
-   `android/app/build/outputs/apk/debug/app-debug.apk`.
-   The default proxy URL is `http://localhost:8787`. Set `meshyProxyUrl` in
-   `android/local.properties` or pass `-PmeshyProxyUrl=https://your-proxy.example`.
-   Optional `meshyAppToken` in the same places becomes `X-App-Token`. That token is
-   visible in the APK. Cleartext is allowed only for `localhost` and `127.0.0.1`.
+The default proxy URL is `http://localhost:8787`. To use another one, set
+`meshyProxyUrl` in the gitignored `android/local.properties`, or pass
+`-PmeshyProxyUrl=https://your-proxy.example`. An optional `meshyAppToken`, set the
+same way, is sent as `X-App-Token`; it is visible in the APK. Cleartext traffic is
+allowed only for `localhost` and `127.0.0.1`.
 
-For real generation, configure a paid Meshy API account and a key from the
-[API keys page](https://www.meshy.ai/developers/keys). Copy `proxy/.dev.vars.example`
-to the gitignored `proxy/.dev.vars`, enter the key locally and run `npm run dev`
-without `MOCK:1`. For a Worker you deploy yourself:
+## Run it with real Meshy generation
 
-```sh
-cd proxy
-npx wrangler secret put MESHY_API_KEY
-npx wrangler secret put APP_TOKEN  # Optional; match meshyAppToken in the app build.
-```
+You need a Meshy account with API access and a key from the
+[API keys page](https://www.meshy.ai/developers/keys).
 
-These commands configure remote secrets, not `.dev.vars`. Nothing deploys automatically.
-Never put the Meshy key in Gradle properties, UI, source, logs, screenshots or an APK.
+- **Locally**: copy `proxy/.dev.vars.example` to the gitignored `proxy/.dev.vars`,
+  put your key in it, and run `npm run dev` without `MOCK:1`.
+- **On your own Worker**:
 
-## Generation, polling and scale
+  ```sh
+  cd proxy
+  npx wrangler secret put MESHY_API_KEY
+  npx wrangler secret put APP_TOKEN  # Optional; match meshyAppToken in the app build.
+  npx wrangler deploy
+  ```
 
-The single path is prompt → preview mesh → review → Add textures → textured model → AR.
-The preview sends `should_texture: false` to `text-to-3d`; after downloading it,
-the ViewModel enters `PreviewReady` and displays the untextured mesh in the 3D viewer.
-**Add textures** calls `addTextures()` to create the paid retexture task using the
-successful `input_task_id` and original prompt. **Discard** returns to Idle without
-spending anything more. There is no deprecated `mode: preview/refine`.
-The preview remains viewable while refinement runs and is replaced by the textured
-GLB on completion. A rejected texture POST (including 402 or 429) or a final
-FAILED/CANCELED texture task returns to the same `PreviewReady`, with its error
-above **Add textures**. Retrying textures requires another explicit tap and reuses
-the paid preview; it never creates another geometry task. A network failure during
-the create POST remains non-retryable because the texture task may already exist.
-**Place in AR** is available only for the textured model.
-The UI shows progress, an available thumbnail and actionable errors.
+  Then build the app with `-PmeshyProxyUrl=` set to the URL that `deploy` prints.
 
-Mobile defaults are documented once per language in
+Never put the Meshy key in Gradle properties, source code, logs, screenshots or an
+APK. Nothing in this repository deploys automatically, and CI never calls Meshy.
+
+## How it works
+
+### Generation and review
+
+The preview sends `should_texture: false` to `text-to-3d`. Once it is downloaded, the
+ViewModel enters `PreviewReady` and shows the untextured mesh. **Add textures** calls
+`addTextures()`, which creates the Retexture task from the preview's `input_task_id`
+and the original prompt. **Discard** returns to the prompt without spending anything
+more. The sample does not use the deprecated `mode: preview/refine`.
+
+The preview stays visible while textures are generated. A rejected texture request
+(including 402 and 429) or a `FAILED`/`CANCELED` texture task returns to the same
+preview, with the error above **Add textures**: a retry reuses the paid preview and
+never creates another geometry task. **Place in AR** is available only for the
+textured model.
+
+Mobile defaults are documented once per language, in
 [`MeshyModels.kt`](android/meshy-client/src/main/kotlin/dev/sceneview/meshy/MeshyModels.kt)
-and [`models.ts`](meshy-client-ts/src/models.ts): fixed `meshy-t2.5` Smart Topology
-geometry and 30,000 target triangles (the T2.5 maximum),
-2K textures, `auto_size: true`, `origin_at: bottom`, `texture_model: meshy-7`, PBR
-on for refinement, automatic UVs and GLB output only. Plain request data classes
-and TypeScript interfaces let direct server callers override every option.
-The sample proxy enforces the exported `TEXT_PREVIEW_DEFAULTS` and `REFINE_DEFAULTS`
-from TypeScript instead of trusting client-supplied options: for a preview it keeps
-only the prompt. Kotlin defaults apply to servers calling Meshy directly with that client.
-Meshy model docs say Smart Topology ignores `should_remesh`, so neither client sends it.
-The fixed model name keeps results stable when `latest` changes; `meshy-7` remains
-the texture model because it supports both text prompts and PBR with every `ai_model`.
+and [`models.ts`](meshy-client-ts/src/models.ts): `meshy-t2.5` Smart Topology
+geometry with a 30,000-triangle target, 2K textures, `auto_size: true`,
+`origin_at: bottom`, `texture_model: meshy-7`, PBR for the texture pass, automatic UVs
+and GLB output only. The proxy enforces the TypeScript `TEXT_PREVIEW_DEFAULTS` and
+`REFINE_DEFAULTS` instead of trusting client options. A fixed model name keeps
+results stable when Meshy's `latest` alias changes.
 
-Both clients honor `Retry-After`, including before the first poll, default to five
-seconds and stop after ten minutes per task. Reads and downloads retry transient
-network/5xx errors three times with 1/2/4-second backoff. Creates are never retried:
-a lost create response may still mean a billed task. Check the Meshy dashboard
-before generating again. Resume task retries known task reads and downloads.
-**Stop waiting** is hidden during `Submitting` (both create POSTs), before a task ID
-is known. It appears during `Generating` and cancels local polling.
-If the last known task status is `PENDING`,
-it also attempts `DELETE /openapi/v2/tasks/:id`: Meshy refunds credits when the task
-is still pending. If a worker has started it, Meshy returns 409 and no refund is
-promised. Deletion errors are logged and ignored; deletion is never retried.
-For any other last known status, the app only stops polling. The local mock also
-supports deletion, with deletion records held only for that worker instance.
+### Polling, cancellation and retries
 
-Meshy Retexture docs say that with `input_task_id` and kept UVs, the mesh keeps
-its size and position. Otherwise it keeps its size and Meshy centers it.
-`uv_mode: auto` keeps usable UVs and generates new ones otherwise. `preserve`
-fails with `model_insufficient_uv` when all UVs fit in a box smaller than 5% of
-the UV square. A model without UVs gets new ones in every mode.
+Both clients honor `Retry-After`, poll every five seconds by default and stop after
+ten minutes per task. Reads and downloads retry transient network and 5xx errors
+three times (1, 2 and 4 seconds). Creates are never retried: a lost response may
+still mean a billed task.
 
-`auto_size` estimates height in meters. The AR node puts the origin at the model's base
-(`centerOrigin`), so it rests on the surface even when retexturing recentered the mesh.
-AR keeps scale **1**, without fit-to-unit normalization. The height readout
-uses the GLB rest-pose bounding box and current scale. Tap to place or move one
-model, drag to re-anchor, twist to rotate and pinch to scale. Reset scale restores
-100%. These are estimated dimensions, not measurements. SceneView's built-in
-permission, ARCore availability and recovery overlays remain active.
+**Stop waiting** appears once a task ID is known. If the last known status is
+`PENDING`, it also calls `DELETE /openapi/v2/tasks/:id`, and Meshy refunds a task
+that has not started. Once a worker has started it, Meshy returns 409 and nothing is
+refunded; the app only stops polling.
 
-## Reusing the Kotlin client
+### Size and placement in AR
 
-`android/meshy-client/` is a pure Kotlin/JVM library with no Android, UI or ViewModel
-dependency. Copy the module into another Gradle build and depend on
-`project(":meshy-client")`. Its public package is `dev.sceneview.meshy`.
+`auto_size` estimates the model's height in meters from the prompt. The AR screen
+keeps scale **1**, with no fit-to-unit normalization, and moves the model's origin
+to the bottom of its bounding box (`centerOrigin`), so it stands on the floor even
+when a Retexture task has recentered the mesh. Tap to place or move the model, drag
+to re-anchor, twist to rotate and pinch to scale; **Reset scale** restores 100 %.
+The height readout uses the GLB's rest-pose bounding box: it is an estimate, not a
+measurement. A contact shadow under the model grounds it on the camera feed.
+
+The exact SceneView APIs used are listed in [SCENEVIEW_API.md](SCENEVIEW_API.md).
+
+## Reusing the clients
+
+`android/meshy-client/` is a pure Kotlin/JVM library with no Android dependency.
+Copy the module into another Gradle build and depend on `project(":meshy-client")`.
 
 ```kotlin
 val client = MeshyClient(baseUrl = "https://your-proxy.example")
@@ -178,28 +170,13 @@ val completed = client.awaitTask(created.id).last()
 val localFile = client.downloadGlb(task = completed, target = File("models/chair.glb"))
 ```
 
-Supply `httpClient`, `headers`, `pollDelay`, `clockMillis` and `timeoutMillis` when
-needed. Polling is a cancelable Flow. The caller chooses the file and storage
-policy; downloads validate `glTF` magic, save atomically and reuse an existing valid
-file. Storage requests use a separate credential-free transport. A server may use
-`https://api.meshy.ai` with an Authorization header; an app must never embed that key.
+Polling is a cancelable Flow. Downloads check the `glTF` magic bytes, save
+atomically, reuse an existing valid file and never send API credentials to the
+storage host.
 
-## Using the client on a server
-
-`meshy-client-ts/` has no runtime dependencies: ES2022 and `fetch` only, for Workers
-and Node 20+. It can execute in browsers, but direct Meshy calls must stay on a
-server to protect the key. Copy the module beside your Worker; no publish step is
-needed. For Node, run `npm ci && npm run build` in the client folder and import
-`meshy-client-ts/dist/index.js`; the output is standard ES2022 ESM with declarations.
-`awaitTask` is an async iterator. All operations accept an `AbortSignal`;
-polling has an overall timeout, including pending HTTP requests and backoff.
-`downloadGlb` returns a validated `ArrayBuffer` without API headers or cookies.
-`MeshyException.kind` mirrors Kotlin's typed failures.
-
-This Worker pre-generates one catalog mesh into an R2 `CATALOG` binding. Configure
-`MESHY_API_KEY` as a Worker secret and protect the endpoint with your own server
-authentication before deploying it. Use a queue for larger catalogs. Refinement
-uses `createRefine({ input_task_id, texture_prompt })` followed by the same iterator.
+`meshy-client-ts/` targets Workers and Node 20+ (ES2022 and `fetch` only). Calls to
+`https://api.meshy.ai` with your key must stay on a server. This Worker pre-generates
+one catalog mesh into an R2 bucket:
 
 ```ts
 import { MeshyClient, type MeshyTask } from "./meshy-client-ts/src/index";
@@ -219,12 +196,13 @@ export default {
 };
 ```
 
+Protect such an endpoint with your own authentication before deploying it.
+
 ## Tests
 
 ```sh
 cd android
-df -h /  # Stop under 10 GiB free before every Gradle build.
-./gradlew --no-daemon :meshy-client:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :meshy-client:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 cd ../proxy
 npm ci && npm test && npx tsc --noEmit
@@ -232,120 +210,82 @@ cd ../meshy-client-ts
 npm ci && npm test && npx tsc --noEmit
 ```
 
-Client tests cover exact requests, overridable defaults, task states, error types,
-Retry-After, virtual time, deadlines, retries, cancellation and credential-free
-signed downloads. Kotlin additionally verifies atomic disk caching; TypeScript
-returns bytes for caller-managed storage. App tests cover ViewModel transitions,
-preview review, 402/429 texture recovery, FAILED/CANCELED recovery, safe bench paths,
-explicit texture creation, discard, recovery and best-effort
-queued-task deletion. Both clients test empty-body deletion, conflicts and 429
-messages selected by code. Proxy tests cover routing, limits, tokens, key injection,
-body rebuilding, validation, missing configuration, deletion and mock success/failure.
+The client tests cover exact requests, defaults, task states, typed errors,
+`Retry-After`, deadlines, retries, cancellation and credential-free downloads. The
+app tests cover the ViewModel: preview review, texture failures and recovery,
+discard and best-effort deletion of queued tasks. The proxy tests cover routing,
+limits, tokens, key injection, body rebuilding, validation and mock mode.
 
-The Kotlin `MockProxyIntegrationTest` is opt-in. Start the mock proxy separately,
-then run from `android/`:
+`MockProxyIntegrationTest` runs the Kotlin client against a running mock proxy. It
+is skipped unless you pass `-PmeshyProxyUrl` (or set `MESHY_PROXY_URL`), and it
+checks the mock-only endpoint first so that it can never spend credits:
 
 ```sh
-df -h /
-./gradlew --no-daemon :meshy-client:test -PmeshyProxyUrl=http://localhost:8787 \
-  --tests '*MockProxyIntegrationTest'
+./gradlew :meshy-client:test -PmeshyProxyUrl=http://localhost:8787 --tests '*MockProxyIntegrationTest'
 ```
 
-The class is skipped unless `-PmeshyProxyUrl`, the `MESHY_PROXY_URL` JVM property or
-environment variable is explicitly set. It checks the mock-only GLB endpoint before
-any POST so it cannot accidentally spend credits. Set `MESHY_APP_TOKEN` in the test
-environment if the mock requires one. Shared test fixtures contain only test helpers.
+## AR test in CI, without a phone
 
-## AR test on every PR, without a phone
-
-Every PR builds the x86_64-capable debug APK and runs JVM tests, lint and both
-TypeScript suites. To limit private-repository Actions minutes, the emulator bench
-runs **only on pushes to `main` and `workflow_dispatch`**, after a successful build.
-PR commits do not launch the emulator. No workflow secrets or Meshy credits are used.
-
-[`ci.yml`](.github/workflows/ci.yml) pins
+Every pull request builds the debug APK and runs the JVM tests, lint and both
+TypeScript suites. On pushes to `main` and on manual runs, a second job starts a real
+ARCore session on an Android emulator with
 [`sceneview/ar-emulator-action@v1.0.0`](https://github.com/sceneview/ar-emulator-action/tree/v1.0.0)
-on API 30, x86_64, virtualscene camera and guest GPU. It downloads the debug APK
-from the build artifact. There are no ABI filters excluding x86_64. The action
-installs the APK and grants camera permission in its own disposable emulator.
+(API 30, x86_64). It uses no secrets and no Meshy credits.
 
-The exported debug-only `dev.sceneview.samples.meshy/.ArBenchActivity` loads
-`android/app/src/debug/assets/bench/model.glb` and automatically hit-tests a
-point just above the screen center (then the center) until it can anchor on the first eligible
-horizontal plane. The CC0
-Sheen Chair is a temporary stand-in for a future Meshy-generated GLB; replacement
-requires changing only that file and its credit. The activity and asset are absent
-from release source sets. It never constructs a Meshy client.
+The debug-only `ArBenchActivity` replays an ARCore recording of a real room (from the
+SceneView repository), loads a bundled GLB, hit-tests the floor and anchors the model.
+[`ar-bench.sh`](tools/ci/ar-bench.sh) passes only if the app is alive and the model
+is placed, and it keeps three frames and the logcat in the `meshy-ar-bench` artifact.
 
-`bench/model-centered.glb` is a recentered copy of the same chair, with its pivot at
-the bounding-box center. It exercises `centerOrigin` when the source base is below
-its pivot, as can happen after Retexture. The optional `model` intent extra accepts
-only GLB filenames directly under `bench/`; other paths are rejected. The default stays
-`bench/model.glb` and CI is unchanged.
-`bench/meshy-astronaut.glb` is a real Meshy model (Meshy 7.5, remeshed to 30,000 triangles, CC BY 4.0). Run it with `--es model bench/meshy-astronaut.glb`, or dispatch the workflow with the `model` input. Run the centered variant by hand: `adb shell am start -n dev.sceneview.samples.meshy/.ArBenchActivity --es model bench/model-centered.glb`.
-Add `--ez compare true` to place both chairs side by side on one anchor (they must stand on the same floor), and
-`--ef shadow_intensity 0.9` to try another strength for the contact shadow.
+- The default model is the CC0 Sheen Chair (`bench/model.glb`).
+- `bench/meshy-astronaut.glb` is a real Meshy model (Meshy 7.5, remeshed to 30,000
+  triangles, resized to 25 cm). Pick it with the workflow's `model` input, or
+  `--es model bench/meshy-astronaut.glb` on a phone.
+- `bench/model-centered.glb` is the chair with its pivot at the center, to test
+  bottom alignment. `--ez compare true` places both chairs side by side.
 
-`MeshyArBench` logs once per second: session state, tracked horizontal plane count,
-placed yes/no, model height in meters and `model=<path>`. The
-[`ar-bench.sh`](tools/ci/ar-bench.sh) custom command replaces the default launch
-check so `pass` requires a live process and a final tracking/placed heartbeat.
-It holds 60 seconds for rendering at roughly one frame per second, captures
-`view-1.png` and `view-2.png` along the way, then `last-frame.png` and `logcat.txt`.
-The bench draws the model's contact shadow and prints its measured height on screen. Inspect the `meshy-ar-bench` artifact: a green
-counter does not prove that the rendered object looks correct. App/placement
-failures are `fail`; the action classifies emulator, camera, ARCore and installation
-problems as `infra`, retries infrastructure once and reports unmeasured if it persists.
-
-The bench proves that this APK can start an ARCore session, load the bundled GLB
-and anchor it on an emulator plane. It does not test Meshy generation, real-world
-tracking quality, lighting or phone performance. The action supports x86_64 images
-at API 27–33, with API 30 measured most reliable; API 34+ lacks camera 0. There is
-no real Depth API sensor or Geospatial/VPS environment. Validate those features
-and visual quality on physical hardware before shipping. See the action's
+The bench proves that the APK starts an ARCore session, loads the GLB and anchors it
+on a plane. It does not test Meshy generation, real-world tracking, lighting or phone
+performance: check those on a real device. See the action's
 [honest limits](https://github.com/sceneview/ar-emulator-action/tree/v1.0.0#honest-limits).
 
-## Credits and production
+## Credits, costs and production
 
-| Operation with fixed `meshy-t2.5` Smart Topology geometry | API credits |
+| Operation (`meshy-t2.5` Smart Topology geometry) | API credits |
 | --- | ---: |
-| Text mesh preview | 5 |
+| Text to 3D preview mesh | 5 |
 | Retexture at 2K with PBR | 10 |
-| Preview + refine | 15 |
-| Mock mode / CI | 0 |
+| Kept model (preview + textures) | 15 |
+| Mock mode and CI | 0 |
 
 Source: [Meshy API pricing](https://docs.meshy.ai/api/pricing), checked December 3,
-2026, and [Meshy model docs](https://docs.meshy.ai/api/v2/models.md).
-The default path costs **5 + 10 = 15 credits**. Prices can change; geometry uses a
-fixed model name rather than the moving `latest` alias.
+2026. Prices can change.
 
-Use real user authentication or Play Integrity and enforce per-user quotas.
-`APP_TOKEN` only limits casual abuse because an APK can be inspected. Configure
-Meshy's per-key monthly credit limit and IP allowlist; a Worker needs controlled
-egress for a fixed IP allowlist. Body rebuilding locks each request to the mobile
-options, but repeated valid requests can still spend credits; enforce quotas too.
+Before you ship:
 
-Meshy keeps API outputs for **at most three days** (except Enterprise). Signed URLs
-expire at `expires_at`, which is always null on Text to 3D tasks: **keep your own
-copy**. Null does not mean indefinite retention. Download successful results
-immediately; reading the task again does not renew the signed URL. Retexturing a
-preview older than three days fails with `input_task_expired` (except Enterprise).
-See [asset retention](https://docs.meshy.ai/api/v2/asset-retention.md).
-The sample caches GLBs under `cacheDir/models/<taskId>.glb`; Android can evict them.
-Production apps should manage durable storage and retain task IDs across process
-death. This sample's ViewModel survives activity recreation, not process death.
-Profile mesh complexity and texture memory on target phones; a polycount is only
-a target and PBR textures contain multiple maps.
+- Authenticate real users (or use Play Integrity) and enforce per-user quotas on the
+  server. `APP_TOKEN` only stops casual abuse, since an APK can be inspected.
+- Set a monthly credit limit on the Meshy key. One key serves every user, and
+  Meshy limits the number of tasks in progress per account.
+- Keep your own copy of every result. Meshy keeps API outputs for at most three days
+  (except Enterprise), signed URLs expire, and a preview older than three days can no
+  longer be retextured (`input_task_expired`). See
+  [asset retention](https://docs.meshy.ai/api/v2/asset-retention.md). The sample
+  caches GLBs under `cacheDir/models/<taskId>.glb`, which Android can evict.
+- Profile mesh complexity and texture memory on your target phones.
 
-## License and sources
+## License
 
-Code: [Apache 2.0](LICENSE). Mock and debug bench chair: CC0, Wayfair / Eric Chadwick
-via [Khronos glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair).
-See [mock credits](proxy/mock/CREDITS.md) and
-[bench credits](android/app/src/debug/assets/bench/CREDITS.md).
-SceneView dependencies retain their licenses; Meshy usage follows Meshy's terms.
+The code is licensed under the [Apache License 2.0](LICENSE), like SceneView.
 
-Exact tagged SceneView APIs are listed in [SCENEVIEW_API.md](SCENEVIEW_API.md).
-Meshy shapes follow the [v2 task](https://docs.meshy.ai/api/v2/tasks),
-[text](https://docs.meshy.ai/api/v2/text-to-3d) and
-[retexture](https://docs.meshy.ai/api/v2/retexture) references.
+Bundled assets keep their own licenses:
+
+- Sheen Chair (mock and bench): CC0, Wayfair / Eric Chadwick, via
+  [Khronos glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/SheenChair).
+  See [mock credits](proxy/mock/CREDITS.md).
+- Meshy astronaut (bench): CC BY 4.0, "Thomas Gorisse, made with Meshy". See
+  [bench credits](android/app/src/debug/assets/bench/CREDITS.md).
+- The AR room recording is downloaded at build time from SceneView (Apache 2.0).
+
+SceneView and its dependencies keep their licenses. Using the Meshy API is subject to
+Meshy's terms of service.
