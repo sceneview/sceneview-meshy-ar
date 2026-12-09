@@ -76,7 +76,7 @@ class ArBenchActivity : ComponentActivity() {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", false), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
             }
         }
     }
