@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,7 @@ import kotlinx.coroutines.withContext
 class ArBenchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("live_character", false)) enableEdgeToEdge()
         val model = benchModelPath(model = intent.getStringExtra("model"))
         // Optional, to compare shadow strengths on a device: --ef shadow_intensity 0.9
         val shadow = intent.getFloatExtra("shadow_intensity", AR_SHADOW_INTENSITY)
@@ -71,7 +73,7 @@ class ArBenchActivity : ComponentActivity() {
         val live = intent.getBooleanExtra("live_character", false)
         setContent {
             MaterialTheme {
-                if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb") else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+                if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb", onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
             }
         }
     }
@@ -253,7 +255,7 @@ private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, on
 
 /** Uses the production controller/renderer, the same room and a licensed local animated GLB. */
 @Composable
-private fun LiveBenchScene(character: String) {
+private fun LiveBenchScene(character: String, onBack: () -> Unit) {
     val context = LocalContext.current
     var prepared by remember { mutableStateOf<Result<Pair<CharacterAssets, File?>>?>(null) }
     LaunchedEffect(Unit) {
@@ -274,5 +276,6 @@ private fun LiveBenchScene(character: String) {
     }
     val pair = prepared?.getOrNull()
     if (pair != null) LiveCharacterScene(assets = pair.first, playback = pair.second, scripted = true,
+        onBack = onBack,
         onBenchEvent = { event -> Log.i("MeshyLiveBench", "event=$event replay=${pair.second != null}") })
 }

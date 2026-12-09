@@ -13,7 +13,7 @@ data class Gait(val strideMeters: Float, val cycleSeconds: Float) {
     val metersPerSecond get() = strideMeters / cycleSeconds
 }
 
-enum class CharacterPhase { Idle, Turning, Walking, Running, Action }
+enum class CharacterPhase { Idle, Turning, Walking, Running, FacingCamera, Action }
 
 /** Pure movement/clip state machine. Tick only while the camera AND anchor track.
  * Targets stay on the original floor; the renderer never re-anchors during a walk.
@@ -35,24 +35,27 @@ class CharacterMotion(val walking: Gait, val running: Gait) {
         private set
     private var actionRemaining = 0f
     private var travelPhase = CharacterPhase.Walking
+    private var facingPoint: FloorPoint? = null
 
     /** Far taps run. Retargeting interrupts actions and turns by the shortest arc. */
     fun moveTo(point: FloorPoint) {
         if (!point.x.isFinite() || !point.z.isFinite()) return
         if (position.distance(point) < 0.03f) { stop(); return }
         target = point
+        facingPoint = null
         action = null
         travelPhase = if (position.distance(point) > 2.5f) CharacterPhase.Running else CharacterPhase.Walking
         phase = CharacterPhase.Turning
     }
 
-    fun playAction(name: String, durationSeconds: Float) {
+    fun playAction(name: String, durationSeconds: Float, camera: FloorPoint? = null) {
         require(durationSeconds.isFinite() && durationSeconds > 0)
         target = null
         action = name
         actionSequence++
         actionRemaining = durationSeconds
-        phase = CharacterPhase.Action
+        facingPoint = camera
+        phase = if (camera != null) CharacterPhase.FacingCamera else CharacterPhase.Action
         playbackRate = 1f
     }
 
@@ -64,13 +67,22 @@ class CharacterMotion(val walking: Gait, val running: Gait) {
 
     fun stop() {
         target = null
+        facingPoint = null
         action = null
         phase = CharacterPhase.Idle
         playbackRate = 1f
     }
 
-    fun tick(seconds: Float) {
+    fun tick(seconds: Float, camera: FloorPoint? = null) {
         if (!seconds.isFinite() || seconds <= 0) return
+        if (phase == CharacterPhase.FacingCamera) {
+            val point = facingPoint
+            if (point == null || turnToward(point, 120f * seconds)) {
+                facingPoint = null
+                phase = if (action == null) CharacterPhase.Idle else CharacterPhase.Action
+            }
+            return
+        }
         if (phase == CharacterPhase.Action) {
             actionRemaining -= seconds
             if (actionRemaining <= 0) stop()
@@ -95,6 +107,20 @@ class CharacterMotion(val walking: Gait, val running: Gait) {
         val step = min(distance, gait.metersPerSecond * playbackRate * seconds)
         if (distance > 0) position = FloorPoint(position.x + (goal.x - position.x) * step / distance,
             position.z + (goal.z - position.z) * step / distance)
-        if (step >= distance) { position = goal; stop() }
+        if (step >= distance) {
+            position = goal
+            stop()
+            // Snapshot the camera on arrival: a moving camera must not keep us turning forever.
+            if (camera != null) { facingPoint = camera; phase = CharacterPhase.FacingCamera }
+        }
+    }
+
+    private fun turnToward(point: FloorPoint, maxDegrees: Float): Boolean {
+        if (position.distance(point) < .01f) return true
+        val desired = Math.toDegrees(atan2((point.x - position.x).toDouble(),
+            (point.z - position.z).toDouble())).toFloat()
+        val delta = (((desired - headingDegrees) % 360f + 540f) % 360f) - 180f
+        headingDegrees += delta.coerceIn(-maxDegrees, maxDegrees)
+        return abs(delta) <= maxDegrees
     }
 }

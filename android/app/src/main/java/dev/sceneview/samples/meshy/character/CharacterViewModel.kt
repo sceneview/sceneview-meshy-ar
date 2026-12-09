@@ -36,6 +36,7 @@ data class CharacterAssets(
 data class CharacterState(
     val assets: CharacterAssets? = null,
     val motion: GlbGaits.Prepared? = null,
+    val motionPrompt: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
     val canResume: Boolean = false,
@@ -49,6 +50,7 @@ class CharacterViewModel(private val client: MeshyClient, private val cacheDir: 
     val state = mutableState.asStateFlow()
     private var resume: (suspend () -> Unit)? = null
     private var sourceId: String? = null
+    private var pendingMotionPrompt: String? = null
 
     fun begin(modelTaskId: String) {
         if (mutableState.value.busy || sourceId == modelTaskId) return
@@ -89,8 +91,9 @@ class CharacterViewModel(private val client: MeshyClient, private val cacheDir: 
 
     fun makeIt(prompt: String) {
         val rig = mutableState.value.assets ?: return
-        if (mutableState.value.busy) return
+        if (mutableState.value.busy || prompt.isBlank()) return
         launch {
+            pendingMotionPrompt = prompt.trim()
             resume = null
             val task = client.createTextToMotion(TextToMotionRequest(prompt.trim()))
             finishMotion(task, rig.rigId)
@@ -110,7 +113,8 @@ class CharacterViewModel(private val client: MeshyClient, private val cacheDir: 
         val completed = waitFor(task, "Applying motion to your character")
         val clip = download(completed, requireNotNull(completed.output?.animationGlbUrl), "motion")
         require(clip.clips.isNotEmpty()) { "The generated GLB contains no animation." }
-        mutableState.update { it.copy(motion = clip, busy = false, message = null, canResume = false) }
+        mutableState.update { it.copy(motion = clip, motionPrompt = pendingMotionPrompt,
+            busy = false, message = null, canResume = false) }
         resume = null
     }
 

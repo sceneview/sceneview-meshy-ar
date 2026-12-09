@@ -67,19 +67,23 @@ private fun SampleContent(generation: GenerationViewModel, character: CharacterV
     var live by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = arFile != null || live) { arFile = null; live = false }
     Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize()) {
             val path = arFile
             if (live) {
                 LiveCharacterScreen(character, onBack = { live = false })
             } else if (path == null) {
-                GenerateScreen(
-                    state = state,
-                    viewModel = generation,
-                    onPlace = { arFile = it.absolutePath },
-                    onBringToLife = { character.begin(it); live = true },
-                )
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    GenerateScreen(
+                        state = state,
+                        viewModel = generation,
+                        onPlace = { arFile = it.absolutePath },
+                        onBringToLife = { character.begin(it); live = true },
+                    )
+                }
             } else {
-                ArPlacementScreen(file = File(path), onBack = { arFile = null })
+                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    ArPlacementScreen(file = File(path), onBack = { arFile = null })
+                }
             }
         }
     }
