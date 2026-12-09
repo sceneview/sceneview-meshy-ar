@@ -71,7 +71,7 @@ class ArBenchActivity : ComponentActivity() {
         val live = intent.getBooleanExtra("live_character", false)
         setContent {
             MaterialTheme {
-                if (live) LiveBenchScene() else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+                if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb") else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
             }
         }
     }
@@ -253,17 +253,21 @@ private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, on
 
 /** Uses the production controller/renderer, the same room and a licensed local animated GLB. */
 @Composable
-private fun LiveBenchScene() {
+private fun LiveBenchScene(character: String) {
     val context = LocalContext.current
     var prepared by remember { mutableStateOf<Result<Pair<CharacterAssets, File?>>?>(null) }
     LaunchedEffect(Unit) {
         prepared = runCatching {
             withContext(Dispatchers.IO) {
                 val source = File(context.cacheDir, "bench-character.glb")
-                context.assets.open("bench/character.glb").use { input -> source.outputStream().use { input.copyTo(it) } }
+                require(character.startsWith("bench/") && character.endsWith(".glb") && ".." !in character)
+                context.assets.open(character).use { input -> source.outputStream().use { input.copyTo(it) } }
                 fun prepare(name: String) = GlbGaits.prepare(source, File(context.cacheDir, "bench-$name.glb"))
-                CharacterAssets("offline", prepare("idle"), prepare("walk"), prepare("run"),
-                    listOf("Big_Wave_Hello")) to extractReplay(context)
+                val idle = prepare("idle")
+                // Every clip that is not locomotion becomes an action button, wave first for the script.
+                val actions = idle.clips.map { it.name }.filter { it !in setOf("Idle", "Survey", "Walking", "Running") }
+                    .sortedBy { if (it == "Big_Wave_Hello") 0 else 1 }
+                CharacterAssets("offline", idle, prepare("walk"), prepare("run"), actions) to extractReplay(context)
             }
         }
         prepared?.exceptionOrNull()?.let { Log.e("MeshyLiveBench", "preparation failed", it) }

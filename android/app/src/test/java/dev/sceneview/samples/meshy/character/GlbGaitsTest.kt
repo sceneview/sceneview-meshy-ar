@@ -23,4 +23,18 @@ class GlbGaitsTest {
             assertEquals(walk.metersPerSecond, again.clips.first { it.name == "Walking" }.gait!!.metersPerSecond, .001f)
         } finally { output.delete() }
     }
+
+    @Test fun `Meshy in-place clips still measure a ground speed`() {
+        // Real Meshy API output (rig 0.35 m + library clips): every clip is in place, no root travel.
+        val source = File("src/debug/assets/bench/astronaut-character.glb")
+        val output = File.createTempFile("astronaut", ".glb")
+        try {
+            val prepared = GlbGaits.prepare(source, output)
+            assertTrue(prepared.clips.map { it.name }.containsAll(listOf("Idle", "Walking", "Running", "Big_Wave_Hello", "Victory")))
+            val walk = prepared.clips.first { it.name == "Walking" }.gait!!
+            val run = prepared.clips.first { it.name == "Running" }.gait!!
+            assertTrue("a 35 cm figure walks slowly, got ${walk.metersPerSecond}", walk.metersPerSecond in .03f..1.5f)
+            assertTrue("running should be faster", run.metersPerSecond > walk.metersPerSecond)
+        } finally { output.delete() }
+    }
 }

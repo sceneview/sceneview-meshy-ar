@@ -20,12 +20,13 @@ const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const deletedMockTasks = new Set<string>();
 const creates = new Set(["text-to-3d", "retexture", "rigging", "rigging/check", "animations", "text-to-motion"]);
 // Server policy, not client input. IDs verified against Meshy's published Animation Library.
-export const ACTION_IDS = [0, 28, 63] as const;
+export const ACTION_IDS = [0, 28, 591, 326] as const;
 const mockRecords = new Map<string, { route: string; input: Record<string, unknown> }>();
 const library = [
   { action_id: 0, name: "Idle", key: "Idle" },
   { action_id: 28, name: "Big Wave Hello", key: "Big_Wave_Hello" },
-  { action_id: 63, name: "Arm Circle Shuffle", key: "Arm_Circle_Shuffle" },
+  { action_id: 591, name: "Hip Hop Dance", key: "Hip_Hop_Dance" },
+  { action_id: 326, name: "Jumping Jacks", key: "jumping_jacks" },
 ].map(item => ({ ...item, category: "DailyActions", sub_category: "Interacting",
   preview_url: "", rig_type: "biped" }));
 const taskId = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/;

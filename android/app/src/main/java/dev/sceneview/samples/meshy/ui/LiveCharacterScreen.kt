@@ -55,7 +55,7 @@ fun LiveCharacterScreen(viewModel: CharacterViewModel, onBack: () -> Unit) {
                 if (state.canResume) Button(onClick = viewModel::retry) { Text("Resume task") }
                 else if (!state.busy) {
                     Text("Starting again creates new paid tasks, even if an earlier response was lost.")
-                    OutlinedButton(onClick = viewModel::startAgain) { Text("Start again · up to 14 credits") }
+                    OutlinedButton(onClick = viewModel::startAgain) { Text("Start again · up to 17 credits") }
                 }
             }
         }

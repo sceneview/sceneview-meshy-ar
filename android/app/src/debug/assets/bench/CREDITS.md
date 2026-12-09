@@ -45,3 +45,14 @@ fixture clip aliases. Wave and Dance aliases replay Survey in this offline fixtu
 Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox
 License: https://creativecommons.org/licenses/by/4.0/
 See `proxy/mock/CREDITS.md` for the same asset's changes and attribution.
+
+# Meshy character (`astronaut-character.glb`, default for `--ez live_character true`)
+
+The real output of the sample's character pipeline, run through the Meshy API (Pro plan) by
+Thomas Gorisse on December 9, 2026: Text to 3D preview in A-pose (meshy-t2.5, 30,000 faces),
+Retexture (meshy-7, PBR), Auto-Rigging at 0.35 m, Animation Library clips 0, 28, 591 and 326,
+and one Text to Motion clip (swift, "celebrate like winning a race, jumping with both arms
+raised") renamed `Victory`. 44 credits in all. Meshy returns one GLB per task; the clips were
+merged onto the rigged mesh (same 28-joint skeleton) and pruned with glTF-Transform 4.5.1.
+Every Meshy clip is in place, so `GlbGaits` measures speed from the planted feet.
+Pass `--es character bench/character.glb` to replay the Fox fixture instead.

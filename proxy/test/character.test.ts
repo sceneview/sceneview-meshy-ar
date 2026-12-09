@@ -26,7 +26,7 @@ describe("character mock flow", () => {
       basic_animations: { walking_glb_url: "https://proxy.example/mock/character.glb", running_glb_url: "https://proxy.example/mock/character.glb" },
     } });
     const check = await create("rigging/check", { input_task_id: model.id });
-    const action = await create("animations", { rig_task_id: rig.id, action_ids: [0, 28, 63] });
+    const action = await create("animations", { rig_task_id: rig.id, action_ids: [0, 28, 591, 326] });
     const motion = await create("text-to-motion", { prompt: "wave and bow", duration: 4.5, mode: "prime", post_process: "expensive" });
     expect(motion.input).toEqual({ prompt: "wave and bow", duration: 4.5, mode: "swift" });
     await create("animations", { rig_task_id: rig.id, motion_task_id: motion.id });
@@ -95,6 +95,6 @@ describe("production character policy", () => {
     ]));
     const upstream = vi.fn().mockResolvedValue(Response.json([])); vi.stubGlobal("fetch", upstream);
     await worker.fetch(req("animations/library?search=anything"), { ...env, MOCK: undefined, MESHY_API_KEY: "secret" });
-    expect(upstream.mock.calls[0][0]).toBe("https://api.meshy.ai/openapi/v2/animations/library?action_ids=0,28,63");
+    expect(upstream.mock.calls[0][0]).toBe("https://api.meshy.ai/openapi/v2/animations/library?action_ids=0,28,591,326");
   });
 });

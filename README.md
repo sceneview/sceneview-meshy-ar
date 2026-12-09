@@ -22,14 +22,15 @@ The Meshy API key never ships in the app: a small Cloudflare Worker holds it.
 
 After a textured **humanoid in a T-pose or A-pose** is ready, tap **Bring it to life**.
 The sample rigs it at **1.7 m**, downloads Walking and Running, then requests a
-merged GLB with Idle, Big Wave Hello and Arm Circle Shuffle. Tap the floor to place;
+merged GLB with Idle, Big Wave Hello, Hip Hop Dance and Jumping Jacks. Tap the floor to place;
 a second floor tap turns the character and walks there. Targets beyond 2.5 m run.
 Wave and Dance play once and return to Idle. **Make it…** creates a swift Text to
 Motion task, applies it to the same rig and plays the downloaded clip at the
 character's current position. It never sends a Meshy key from the app.
 
-The extra cost per character is **14 credits**: rigging 5 + three library clips
-3 × 3. Including the existing preview and textures, that is **29 credits**.
+The extra cost per character is **17 credits**: rigging 5 + four library clips
+(Idle, Big Wave Hello, Hip Hop Dance, Jumping Jacks) 4 × 3. Including the existing
+preview and textures, that is **32 credits**.
 Each **Make it…** costs **6** (swift motion 3 + animation 3). The clients also expose
 the optional **1-credit rigging check**; the UI goes straight to rigging.
 A `model_not_riggable` failure refunds rigging. Props, pedestals, touching limbs and
@@ -66,7 +67,7 @@ id = "YOUR_NAMESPACE_ID"
 
 Without this binding the existing generation routes still work; character POSTs
 fail closed with `task_store_missing`. Mock mode needs neither KV nor a key.
-The server allows only action IDs **0, 28, 63**, heights **0.2–2.5 m**, at most ten
+The server allows only action IDs **0, 28, 591, 326**, heights **0.2–2.5 m**, at most ten
 distinct actions, and motion prompts of 1–400 characters with 2–10 seconds in
 half-second steps. It forces swift mode and drops extra paid options. This is a
 sample-wide provenance boundary; add authenticated user ownership and quotas for

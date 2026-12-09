@@ -73,7 +73,7 @@ class CharacterViewModel(private val client: MeshyClient, private val cacheDir: 
             "Could not measure the feet in this rig. Use a character with named foot or toe joints."
         }
         resume = null
-        val animated = client.createAnimation(AnimationRequest(rigTaskId = rig.id, actionIds = listOf(0, 28, 63)))
+        val animated = client.createAnimation(AnimationRequest(rigTaskId = rig.id, actionIds = listOf(0, 28, 591, 326)))
         finishLibrary(animated, rig.id, walk, run)
     }
 
