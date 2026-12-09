@@ -66,6 +66,9 @@ fun LiveCharacterScene(
     generated: GlbGaits.Prepared? = null,
     playback: File? = null,
     scripted: Boolean = false,
+    // Debug bench only: a finished ARCore replay repeats its last frame timestamp, which would
+    // freeze the controller while clips keep playing. Live AR keeps the camera clock.
+    wallClock: Boolean = false,
     onBenchEvent: (String) -> Unit = {},
     generatedLabel: String? = null,
     generating: Boolean = false,
@@ -149,7 +152,7 @@ fun LiveCharacterScene(
                         }
                 }
                 val tracking = state.tracking && state.anchor?.trackingState == TrackingState.TRACKING
-                val now = frame.timestamp
+                val now = if (wallClock) System.nanoTime() else frame.timestamp
                 val dt = if (state.previousTime == 0L || !tracking) 0f else
                     ((now - state.previousTime) / 1_000_000_000f).coerceIn(0f, if (scripted) 1f else .25f)
                 state.previousTime = if (tracking) now else 0L

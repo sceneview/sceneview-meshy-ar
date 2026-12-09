@@ -75,7 +75,8 @@ class ArBenchActivity : ComponentActivity() {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
-                    scripted = intent.getBooleanExtra("scripted", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+                    scripted = intent.getBooleanExtra("scripted", true),
+                    wallClock = intent.getBooleanExtra("wall_clock", false), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
             }
         }
     }
@@ -257,7 +258,7 @@ private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, on
 
 /** Uses the production controller/renderer, the same room and a licensed local animated GLB. */
 @Composable
-private fun LiveBenchScene(character: String, scripted: Boolean, onBack: () -> Unit) {
+private fun LiveBenchScene(character: String, scripted: Boolean, wallClock: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     var prepared by remember { mutableStateOf<Result<Pair<CharacterAssets, File?>>?>(null) }
     LaunchedEffect(Unit) {
@@ -277,7 +278,7 @@ private fun LiveBenchScene(character: String, scripted: Boolean, onBack: () -> U
         prepared?.exceptionOrNull()?.let { Log.e("MeshyLiveBench", "preparation failed", it) }
     }
     val pair = prepared?.getOrNull()
-    if (pair != null) LiveCharacterScene(assets = pair.first, playback = pair.second, scripted = scripted,
+    if (pair != null) LiveCharacterScene(assets = pair.first, playback = pair.second, scripted = scripted, wallClock = wallClock,
         onBack = onBack,
         onBenchEvent = { event -> Log.i("MeshyLiveBench", "event=$event replay=${pair.second != null}") })
 }
