@@ -117,7 +117,7 @@ fun GenerateScreen(
             )
         }
         if (state is GenerationState.Ready && state.taskId != null) {
-            Text("For a humanoid in a T-pose or A-pose: rig at 1.7 m, then add Idle, Wave and Dance. 14 additional credits.")
+            Text("For a humanoid in a T-pose or A-pose: rig at 1.7 m, then add Idle, Wave, Dance and Jumping Jacks. 17 additional credits.")
             OutlinedButton(onClick = { onBringToLife(state.taskId) }) { Text("Bring it to life") }
         }
         Text(

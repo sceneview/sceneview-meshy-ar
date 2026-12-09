@@ -81,7 +81,7 @@ class CharacterViewModel(private val client: MeshyClient, private val cacheDir: 
 
     private suspend fun finishLibrary(task: MeshyTask, rigId: String, walk: GlbGaits.Prepared, run: GlbGaits.Prepared) {
         resume = { finishLibrary(task, rigId, walk, run) }
-        val completed = waitFor(task, "Adding Idle, Wave and Dance")
+        val completed = waitFor(task, "Adding Idle, Wave, Dance and Jumping Jacks")
         val idle = download(completed, requireNotNull(completed.output?.animationGlbUrl), "library")
         require(idle.clips.any { it.name == "Idle" || it.name == "Survey" }) { "Idle clip missing." }
         mutableState.value = CharacterState(assets = CharacterAssets(rigId, idle, walk, run,
