@@ -90,6 +90,61 @@ class MeshyClient(
     suspend fun createRefine(previewId: String, texturePrompt: String): MeshyTask =
         createRefine(RefineRequest(inputTaskId = previewId, texturePrompt = texturePrompt))
 
+    /** Create a rig; the sample proxy accepts only input_task_id from its own flow. */
+    suspend fun createRigging(request: RiggingRequest): MeshyTask {
+        require((request.inputTaskId != null) xor (request.modelUrl != null))
+        request.inputTaskId?.let { validId(it) }
+        require(request.modelUrl == null || request.modelUrl.isNotBlank())
+        require(request.animationType in listOf("biped", "quadruped"))
+        require(request.heightMeters.isFinite() && request.heightMeters > 0)
+        return create("rigging", meshyJson.encodeToString(request).withoutNulls())
+    }
+
+    /** Paid riggability check. Inspect riggable, animatable and reasons in output. */
+    suspend fun createRiggingCheck(request: RiggingCheckRequest): MeshyTask {
+        validId(request.inputTaskId)
+        return create("rigging/check", meshyJson.encodeToString(request))
+    }
+
+    /** Apply library actions or a completed motion; never retries a billable POST. */
+    suspend fun createAnimation(request: AnimationRequest): MeshyTask {
+        validId(request.rigTaskId)
+        require(listOf(request.actionId, request.actionIds, request.motionTaskId).count { it != null } == 1)
+        request.actionId?.let { require(it >= 0) }
+        request.actionIds?.let { ids ->
+            require(ids.size in 1..10 && ids.distinct().size == ids.size && ids.all { it >= 0 })
+        }
+        request.motionTaskId?.let { validId(it) }
+        return create("animations", meshyJson.encodeToString(request).withoutNulls())
+    }
+
+    /** Generate a motion only; Animation applies it to the rig. */
+    suspend fun createTextToMotion(request: TextToMotionRequest): MeshyTask {
+        require(request.prompt.isNotBlank() && request.prompt.length <= 400)
+        require(request.duration in 2f..10f && request.duration * 2 % 1f == 0f)
+        require(request.mode in listOf("swift", "prime"))
+        return create("text-to-motion", meshyJson.encodeToString(request))
+    }
+
+    /** Free library listing, using the same authenticated transport and bounded read retries. */
+    suspend fun listAnimations(): List<LibraryAnimation> = withContext(Dispatchers.IO) {
+        retryTransient {
+            networkErrors {
+                http.newCall(apiRequest("/openapi/v2/animations/library").build()).await { response ->
+                    checkStatus(response)
+                    meshyJson.decodeFromString<List<LibraryAnimation>>(response.body.string())
+                }
+            }
+        }
+    }
+
+    private fun String.withoutNulls(): String {
+        val fields = meshyJson.decodeFromString<kotlinx.serialization.json.JsonObject>(this)
+        return kotlinx.serialization.json.JsonObject(fields.filterValues {
+            it != kotlinx.serialization.json.JsonNull
+        }).toString()
+    }
+
     private suspend fun create(route: String, body: String): MeshyTask =
         readTask(
             request =
@@ -172,7 +227,7 @@ class MeshyClient(
             check(models.isDirectory || models.mkdirs())
             if (target.isFile && hasGlbMagic(target)) return@withContext target
             val url =
-                task.output?.modelUrls?.glb
+                task.output?.modelUrls?.glb ?: task.output?.animationGlbUrl ?: task.output?.riggedCharacterGlbUrl
                     ?: throw MeshyException.BadRequest("Task has no GLB output.")
             val temp = File.createTempFile("download-", ".glb", models)
             try {

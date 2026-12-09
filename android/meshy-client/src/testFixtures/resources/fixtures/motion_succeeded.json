@@ -1,0 +1,12 @@
+{
+  "id": "0199a8f6-3d27-7c2e-9b41-6e0c5d2f8a13",
+  "type": "text-to-motion",
+  "status": "SUCCEEDED",
+  "progress": 100,
+  "created_at": 1790640079880,
+  "expires_at": 1790899289520,
+  "task_error": null,
+  "output": {
+    "motion_url": "https://assets.meshy.ai/motion.bvh"
+  }
+}

@@ -6,3 +6,7 @@ compatibility_date = "2026-12-01"
 directory = "./mock"
 binding = "ASSETS"
 run_worker_first = true
+
+# Real character routes require a TASKS KV binding for task provenance.
+# Run `npx wrangler kv namespace create TASKS`, then add its returned binding here.
+# Mock mode needs no namespace. See README's Bring it to life section.

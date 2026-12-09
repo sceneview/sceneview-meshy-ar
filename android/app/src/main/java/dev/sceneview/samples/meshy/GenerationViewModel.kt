@@ -40,7 +40,7 @@ sealed interface GenerationState {
         val error: String? = null,
     ) : GenerationState
 
-    data class Ready(val glbFile: File, val heightMeters: Float? = null) : GenerationState
+    data class Ready(val glbFile: File, val heightMeters: Float? = null, val taskId: String? = null) : GenerationState
 
     data class Error(val message: String, val retryable: Boolean, val previewFile: File? = null) :
         GenerationState
@@ -124,7 +124,7 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
                 target = File(cacheDir, "models/${completed.id}.glb"),
             )
             resumeTask = null
-            mutableState.value = GenerationState.Ready(glbFile = file)
+            mutableState.value = GenerationState.Ready(glbFile = file, taskId = completed.id)
         } catch (error: MeshyException.TaskFailed) {
             // FAILED and CANCELED are final, including when observed after resuming a task.
             restorePreview(preview = preview, error = error)

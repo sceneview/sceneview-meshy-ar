@@ -31,6 +31,7 @@ const val AR_SHADOW_INTENSITY = 0.9f
  * Declare it next to a `ModelNode` whose `centerOrigin` is `Position(0, -1, 0)`, under the same
  * parent: the pool is then centered on the parent's origin. Pass the model node's scale and yaw
  * so the pool follows a pinch or a twist. In AR, pass [AR_SHADOW_INTENSITY].
+ * [footprintScale] narrows a character's rest-pose bounds (which may include outstretched arms).
  */
 @Composable
 fun SceneScope.FloorContactShadow(
@@ -38,15 +39,16 @@ fun SceneScope.FloorContactShadow(
     scale: Float = 1f,
     yawDegrees: Float = 0f,
     intensity: Float = ContactShadowContext.Floor.intensity,
+    footprintScale: Float = 1f,
 ) {
     val halfExtent = model.model.restPoseBoundingBox.halfExtent
     ContactShadow(
         // Size the quad so the dark ellipse covers the footprint; the fade spreads beyond it.
         size =
             Size(
-                x = halfExtent[0] / FLOOR_DARK_RADIUS,
+                x = halfExtent[0] * footprintScale / FLOOR_DARK_RADIUS,
                 y = 0f,
-                z = halfExtent[2] / FLOOR_DARK_RADIUS,
+                z = halfExtent[2] * footprintScale / FLOOR_DARK_RADIUS,
             ),
         context = ContactShadowContext.Floor,
         intensity = intensity,

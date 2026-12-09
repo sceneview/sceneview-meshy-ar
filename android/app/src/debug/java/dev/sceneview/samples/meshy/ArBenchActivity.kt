@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,9 @@ import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
+import dev.sceneview.samples.meshy.ui.LiveCharacterScene
+import dev.sceneview.samples.meshy.character.CharacterAssets
+import dev.sceneview.samples.meshy.character.GlbGaits
 import dev.sceneview.samples.meshy.ui.AR_SHADOW_INTENSITY
 import dev.sceneview.samples.meshy.ui.FloorContactShadow
 import io.github.sceneview.ModelLoadState
@@ -60,13 +64,20 @@ import kotlinx.coroutines.withContext
 class ArBenchActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra("live_character", false)) enableEdgeToEdge()
         val model = benchModelPath(model = intent.getStringExtra("model"))
         // Optional, to compare shadow strengths on a device: --ef shadow_intensity 0.9
         val shadow = intent.getFloatExtra("shadow_intensity", AR_SHADOW_INTENSITY)
         // Optional: --ez compare true places the recentered copy next to the model, same anchor.
         val compare = intent.getBooleanExtra("compare", false)
+        val live = intent.getBooleanExtra("live_character", false)
         setContent {
-            MaterialTheme { ArBenchScene(model = model, shadowIntensity = shadow, compare = compare) }
+            MaterialTheme {
+                if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
+                    // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
+                    scripted = intent.getBooleanExtra("scripted", true),
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+            }
         }
     }
 }
@@ -243,4 +254,31 @@ private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, on
         centerOrigin = Position(x = 0f, y = -1f, z = 0f),
         apply = { onAttached() },
     )
+}
+
+/** Uses the production controller/renderer, the same room and a licensed local animated GLB. */
+@Composable
+private fun LiveBenchScene(character: String, scripted: Boolean, wallClock: Boolean, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var prepared by remember { mutableStateOf<Result<Pair<CharacterAssets, File?>>?>(null) }
+    LaunchedEffect(Unit) {
+        prepared = runCatching {
+            withContext(Dispatchers.IO) {
+                val source = File(context.cacheDir, "bench-character.glb")
+                require(character.startsWith("bench/") && character.endsWith(".glb") && ".." !in character)
+                context.assets.open(character).use { input -> source.outputStream().use { input.copyTo(it) } }
+                fun prepare(name: String) = GlbGaits.prepare(source, File(context.cacheDir, "bench-$name.glb"))
+                val idle = prepare("idle")
+                // Every clip that is not locomotion becomes an action button, wave first for the script.
+                val actions = idle.clips.map { it.name }.filter { it !in setOf("Idle", "Survey", "Walking", "Running") }
+                    .sortedBy { if (it == "Big_Wave_Hello") 0 else 1 }
+                CharacterAssets("offline", idle, prepare("walk"), prepare("run"), actions) to extractReplay(context)
+            }
+        }
+        prepared?.exceptionOrNull()?.let { Log.e("MeshyLiveBench", "preparation failed", it) }
+    }
+    val pair = prepared?.getOrNull()
+    if (pair != null) LiveCharacterScene(assets = pair.first, playback = pair.second, scripted = scripted, wallClock = wallClock,
+        onBack = onBack,
+        onBenchEvent = { event -> Log.i("MeshyLiveBench", "event=$event replay=${pair.second != null}") })
 }

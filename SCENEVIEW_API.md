@@ -78,3 +78,42 @@ Kotlin defaults apply to direct server calls. Meshy retains API outputs for at
 most three days (except Enterprise); Text to 3D `expires_at` is always null,
 which does not extend retention. Download your own copy immediately. Retexture
 on an expired preview fails with `input_task_expired`.
+
+
+## Live character animation (v4.79.0)
+
+Checked with `git show v4.79.0:sceneview/src/main/java/io/github/sceneview/node/ModelNode.kt`
+and `SceneScope.kt` in the local SceneView repository:
+
+- `ModelNode(modelInstance, autoAnimate = false, isVisible, centerOrigin, apply)`
+  prevents the default of playing every embedded clip simultaneously.
+- Runtime `ModelNode.animationCount` and `node.animator.getAnimationName(index)` /
+  `getAnimationDuration(index)` identify clips and their lengths.
+- `playAnimation(animationIndex: Int, speed: Float = 1f, loop: Boolean = true)` and
+  the overload with `animationName: String` start a clip; `stopAnimation(Int)` and
+  `stopAnimation(String)` stop it. `setAnimationSpeed` has the same two overloads.
+- `playingAnimations: MutableMap<Int, PlayingAnimation>` is public, main-thread-only.
+  `PlayingAnimation(startTime: Long = System.nanoTime(), speed: Float = 1f,
+  loop: Boolean = true)` exposes an immutable start time and mutable speed.
+  SceneView multiplies elapsed time by speed, so changing speed alone would jump
+  the clip time. `ClipPlayer` accumulates time and replaces the map entry with a
+  corresponding start time on each AR update. Setting speed to zero freezes
+  animation during tracking loss. It uses `playAnimation` / `stopAnimation` at
+  clip changes. There is no ModelNode cross-fade API at this tag.
+- `SceneScope.Node(apply) { … }` creates the shared moving parent. Its runtime
+  `position` and `rotation` setters move both the ModelNodes and the sibling
+  `FloorContactShadow`. All GLBs keep scale 1 and bottom alignment.
+
+`LiveCharacterScreen.kt` preloads Idle/actions, Walking and Running as separate
+model instances; a generated motion is another instance. Only the selected instance
+is visible. The same anchor and parent survive every clip/GLB switch. ARCore
+`anchor.pose.inverse().compose(hit.hitPose)` converts floor targets into that
+anchor's coordinates, and targets with a height difference above 12 cm are ignored.
+`Frame.timestamp` drives the controller only while camera and anchor are tracking;
+per-update integration is capped at 250 ms (one second for the slow CI renderer).
+
+The character bench calls `LiveCharacterScene` with the same controller and a
+bundled animated Fox. Its events are `placed`, `walk-1`, `walk-2`, `action`,
+`complete`; completion requires the action to return to Idle. The CI script checks
+all events with replay enabled and saves stage frames. Android compilation,
+rendering and clip transitions still require CI/device verification.
