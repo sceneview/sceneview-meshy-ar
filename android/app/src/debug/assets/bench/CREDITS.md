@@ -53,6 +53,10 @@ Thomas Gorisse on December 9, 2026: Text to 3D preview in A-pose (meshy-t2.5, 30
 Retexture (meshy-7, PBR), Auto-Rigging at 0.35 m, Animation Library clips 0, 28, 591 and 326,
 and one Text to Motion clip (swift, "celebrate like winning a race, jumping with both arms
 raised") renamed `Victory`. 44 credits in all. Meshy returns one GLB per task; the clips were
-merged onto the rigged mesh (same 28-joint skeleton) and pruned with glTF-Transform 4.5.1.
+merged onto the Y-up rigged mesh of the Walking task (same 28-joint skeleton) and pruned with
+glTF-Transform 4.5.1. Meshy's Animation Library GLB comes with a Z-up `Armature` (rotated 90° about X),
+while the rig's Walking/Running and Text to Motion GLBs are Y-up: the library clips' Hips tracks were
+re-expressed in the Y-up armature before merging. In the app each task's GLB stays whole, so this only
+matters when clips from different tasks share one file.
 Every Meshy clip is in place, so `GlbGaits` measures speed from the planted feet.
 Pass `--es character bench/character.glb` to replay the Fox fixture instead.

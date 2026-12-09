@@ -64,6 +64,7 @@ jobs:
   ar:
     needs: build
     strategy:
+      fail-fast: false
       matrix:
         character: [0, 1]
     runs-on: ubuntu-latest

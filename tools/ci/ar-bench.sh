@@ -27,10 +27,10 @@ if [[ "${BENCH_CHARACTER:-0}" == 1 ]]; then
   for stage in placed walk-1 walk-2 action complete; do
     while (( SECONDS < deadline )); do
       timeout 10 adb logcat -d -s MeshyLiveBench:I > "$AR_OUT/live-logcat.txt" || true
-      if rg -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then break; fi
+      if grep -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then break; fi
       sleep 1
     done
-    if ! rg -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then
+    if ! grep -q "event=$stage replay=true" "$AR_OUT/live-logcat.txt"; then
       finish fail "Character bench did not reach $stage with a replayed room."
       exit 1
     fi
