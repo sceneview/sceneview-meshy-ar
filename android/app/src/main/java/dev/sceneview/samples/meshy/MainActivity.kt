@@ -5,14 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +27,7 @@ import dev.sceneview.meshy.MeshyClient
 import dev.sceneview.samples.meshy.ui.ArPlacementScreen
 import dev.sceneview.samples.meshy.ui.GenerateScreen
 import dev.sceneview.samples.meshy.ui.LiveCharacterScreen
+import dev.sceneview.samples.meshy.ui.StudioColorScheme
 import dev.sceneview.samples.meshy.character.CharacterViewModel
 import java.io.File
 
@@ -42,14 +40,18 @@ class MainActivity : ComponentActivity() {
         // for a phone on a stand that sees no floor.
         if (BuildConfig.DEBUG && intent.getBooleanExtra("capture", false)) hideSystemBarsForCapture()
         val replayRoom = BuildConfig.DEBUG && intent.getBooleanExtra("replay_room", false)
+        // `--ez guide1 true` keeps a guide-1 capture on its own flow (no living-character entry).
+        val guide1 = BuildConfig.DEBUG && intent.getBooleanExtra("guide1", false)
+        // `--ef fill_lux 30000` tunes the AR fill light on the bench without a rebuild.
+        val fillLux =
+            if (BuildConfig.DEBUG) intent.getFloatExtra("fill_lux", DEFAULT_FILL_LUX) else DEFAULT_FILL_LUX
         setContent {
-            MaterialTheme(
-                colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-            ) {
+            // One dark studio look in both system themes: the guide's screens are its stage.
+            MaterialTheme(colorScheme = StudioColorScheme) {
                 val generation: GenerationViewModel =
                     viewModel(factory = GenerationFactory(cacheDir))
                 val character: CharacterViewModel = viewModel(factory = GenerationFactory(cacheDir))
-                SampleContent(generation, character, replayRoom)
+                SampleContent(generation, character, replayRoom, guide1, fillLux)
             }
         }
     }
@@ -73,12 +75,16 @@ private fun SampleContent(
     generation: GenerationViewModel,
     character: CharacterViewModel,
     replayRoom: Boolean,
+    guide1: Boolean,
+    fillLux: Float,
 ) {
     val state by generation.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var replay by remember { mutableStateOf<File?>(null) }
     LaunchedEffect(replayRoom) { if (replayRoom) replay = extractReplayRoom(context) }
     var arFile by rememberSaveable { mutableStateOf<String?>(null) }
+    // Held here, above the screens, so the prompt is still there after a trip to AR.
+    var prompt by rememberSaveable { mutableStateOf("") }
     var live by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = arFile != null || live) { arFile = null; live = false }
     Surface(Modifier.fillMaxSize()) {
@@ -91,15 +97,25 @@ private fun SampleContent(
                     GenerateScreen(
                         state = state,
                         viewModel = generation,
+                        prompt = prompt,
+                        onPromptChange = { prompt = it },
+                        showCharacterEntry = !guide1,
                         onPlace = { arFile = it.absolutePath },
                         onBringToLife = { character.begin(it); live = true },
                     )
                 }
             } else {
-                Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    ArPlacementScreen(file = File(path), onBack = { arFile = null }, playback = replay)
-                }
+                // The camera fills the screen; only the HUD inside keeps clear of the system bars.
+                ArPlacementScreen(
+                    file = File(path),
+                    onBack = { arFile = null },
+                    playback = replay,
+                    fillLightLux = fillLux,
+                )
             }
         }
     }
 }
+
+/** A soft key light on the model in AR, so a dim room doesn't turn glossy paint black. */
+private const val DEFAULT_FILL_LUX = 30_000f

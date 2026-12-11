@@ -36,6 +36,7 @@ import dev.sceneview.samples.meshy.ui.LiveCharacterScene
 import dev.sceneview.samples.meshy.character.CharacterAssets
 import dev.sceneview.samples.meshy.character.GlbGaits
 import dev.sceneview.samples.meshy.ui.AR_SHADOW_INTENSITY
+import dev.sceneview.samples.meshy.ui.ArFillLight
 import dev.sceneview.samples.meshy.ui.FloorContactShadow
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SceneScope
@@ -89,12 +90,14 @@ class ArBenchActivity : ComponentActivity() {
         val mainZ = intent.getFloatExtra("main_z", 0f)
         // --ef group_z -1.4 moves the whole comparison away from the camera, so a tall model fits.
         val groupZ = intent.getFloatExtra("group_z", 0f)
+        // --ef fill_lux 30000: the soft key light the sample adds in AR (0 turns it off).
+        val fillLux = intent.getFloatExtra("fill_lux", 30_000f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ, groupZ = groupZ)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ, groupZ = groupZ, fillLux = fillLux)
             }
         }
     }
@@ -144,6 +147,7 @@ private fun ArBenchScene(
     copyZ: Float = 0f,
     mainZ: Float = 0f,
     groupZ: Float = 0f,
+    fillLux: Float = 30_000f,
 ) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
@@ -211,6 +215,7 @@ private fun ArBenchScene(
                     state.update(session = session, frame = frame, modelReady = modelsReady)
                 },
             ) {
+                ArFillLight(fillLux)
                 state.anchor?.let { anchor ->
                     AnchorNode(anchor = anchor) {
                         if (centered == null) {
