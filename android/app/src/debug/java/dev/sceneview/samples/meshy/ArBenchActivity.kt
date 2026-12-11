@@ -41,6 +41,7 @@ import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SceneScope
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.math.Position
+import io.github.sceneview.math.Scale
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
 import io.github.sceneview.model.restPoseBoundingBox
@@ -71,12 +72,19 @@ class ArBenchActivity : ComponentActivity() {
         // Optional: --ez compare true places the recentered copy next to the model, same anchor.
         val compare = intent.getBooleanExtra("compare", false)
         val live = intent.getBooleanExtra("live_character", false)
+        // Captures for the guide: --ez capture true hides the system bars, --ez label false the
+        // height label, --ef place_y 0.6 aims further back (share of the screen height), and
+        // --ef model_scale 7.61 shows the model at another size (the chair keeps scale 1).
+        if (intent.getBooleanExtra("capture", false)) hideSystemBarsForCapture()
+        val label = intent.getBooleanExtra("label", true)
+        val placeY = intent.getFloatExtra("place_y", DEFAULT_PLACE_Y)
+        val modelScale = intent.getFloatExtra("model_scale", 1f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale)
             }
         }
     }
@@ -90,6 +98,7 @@ private class BenchState {
     var attached = false
     var size = IntSize.Zero
     var height = 0f
+    var placeY = DEFAULT_PLACE_Y
 
     fun update(session: Session, frame: Frame, modelReady: Boolean) {
         val tracking = frame.camera.trackingState == TrackingState.TRACKING
@@ -106,7 +115,14 @@ private class BenchState {
 }
 
 @Composable
-private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean) {
+private fun ArBenchScene(
+    model: String,
+    shadowIntensity: Float,
+    compare: Boolean,
+    label: Boolean,
+    placeY: Float,
+    modelScale: Float,
+) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
     val loaded = rememberModelLoadState(modelLoader = loader, fileLocation = model)
@@ -119,7 +135,7 @@ private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean
             null
         }
     val modelsReady = instance != null && (!compare || centered != null)
-    val state = remember { BenchState() }
+    val state = remember { BenchState().also { it.placeY = placeY } }
     val context = LocalContext.current
     // null while extracting; then the recording, or no file for the live camera.
     var playback by remember { mutableStateOf<Result<File?>?>(null) }
@@ -127,7 +143,7 @@ private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean
         playback = runCatching { extractReplay(context) }
         state.replay = if (playback?.getOrNull() != null) "yes" else "no"
     }
-    state.height = instance?.model?.restPoseBoundingBox?.halfExtent?.get(1)?.times(2) ?: 0f
+    state.height = (instance?.model?.restPoseBoundingBox?.halfExtent?.get(1)?.times(2) ?: 0f) * modelScale
     LaunchedEffect(state) {
         while (true) {
             val placed = state.attached && state.anchor?.trackingState == TrackingState.TRACKING
@@ -166,7 +182,7 @@ private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean
                     AnchorNode(anchor = anchor) {
                         if (centered == null) {
                             instance?.let { model ->
-                                BenchModelNode(model = model, intensity = shadowIntensity) {
+                                BenchModelNode(model = model, intensity = shadowIntensity, scale = modelScale) {
                                     state.attached = true
                                 }
                             }
@@ -174,7 +190,7 @@ private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean
                             // Side by side on one anchor: both must stand on the same floor.
                             Node(position = Position(x = -COMPARE_OFFSET_METERS)) {
                                 instance?.let { model ->
-                                    BenchModelNode(model = model, intensity = shadowIntensity) {
+                                    BenchModelNode(model = model, intensity = shadowIntensity, scale = modelScale) {
                                         state.attached = true
                                     }
                                 }
@@ -187,7 +203,7 @@ private fun ArBenchScene(model: String, shadowIntensity: Float, compare: Boolean
                 }
             }
         }
-        if (state.height > 0f) {
+        if (label && state.height > 0f) {
             // The measured bounds, on screen, so a capture shows the scale the bench placed.
             Surface(
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 48.dp),
@@ -224,7 +240,7 @@ private fun placeAhead(frame: Frame, state: BenchState) {
     // the model lands on open floor in front of the camera instead of behind the bed.
     val x = state.size.width / 2f
     val hit =
-        floorHit(frame = frame, x = x, y = state.size.height * 0.72f)
+        floorHit(frame = frame, x = x, y = state.size.height * state.placeY)
             ?: floorHit(frame = frame, x = x, y = state.size.height * 0.6f)
             ?: return
     // A transient tracking change must allow another frame to try again.
@@ -239,6 +255,9 @@ private fun floorHit(frame: Frame, x: Float, y: Float): HitResult? =
             plane.isPoseInPolygon(result.hitPose)
     }
 
+/** Where the bench aims on the screen, as a share of its height: open floor in the recording. */
+private const val DEFAULT_PLACE_Y = 0.72f
+
 /** Half the distance between the two models in compare mode, in meters. */
 private const val COMPARE_OFFSET_METERS = 0.45f
 
@@ -246,12 +265,18 @@ private const val CENTERED_MODEL = "bench/model-centered.glb"
 
 /** The model with its floor shadow, origin moved to the bottom center of its bounds. */
 @Composable
-private fun SceneScope.BenchModelNode(model: ModelInstance, intensity: Float, onAttached: () -> Unit) {
-    FloorContactShadow(model = model, intensity = intensity)
+private fun SceneScope.BenchModelNode(
+    model: ModelInstance,
+    intensity: Float,
+    scale: Float = 1f,
+    onAttached: () -> Unit,
+) {
+    FloorContactShadow(model = model, scale = scale, intensity = intensity)
     // Scale 1 keeps the GLB's meters; the origin goes to the model's base.
     ModelNode(
         modelInstance = model,
         centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+        scale = Scale(scale),
         apply = { onAttached() },
     )
 }

@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +75,10 @@ private class PlacementState {
 }
 
 @Composable
-fun ArPlacementScreen(file: File, onBack: () -> Unit) {
+/**
+ * @param playback an ARCore recording to replay instead of the live camera (debug captures only).
+ */
+fun ArPlacementScreen(file: File, onBack: () -> Unit, playback: File? = null) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
     val loaded =
@@ -83,7 +87,16 @@ fun ArPlacementScreen(file: File, onBack: () -> Unit) {
     val height = instance?.model?.restPoseBoundingBox?.halfExtent?.get(1)?.times(2)
     val state = remember(file) { PlacementState() }
     Box(Modifier.fillMaxSize()) {
-        PlacementScene(engine = engine, loader = loader, instance = instance, state = state)
+        // ARCore reads the dataset once, before the session starts: key the view on it.
+        key(playback) {
+            PlacementScene(
+                engine = engine,
+                loader = loader,
+                instance = instance,
+                state = state,
+                playback = playback,
+            )
+        }
         TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
             Text("Back")
         }
@@ -105,11 +118,13 @@ private fun PlacementScene(
     loader: ModelLoader,
     instance: ModelInstance?,
     state: PlacementState,
+    playback: File?,
 ) {
     ARSceneView(
         modifier = Modifier.fillMaxSize(),
         engine = engine,
         modelLoader = loader,
+        playbackDataset = playback,
         planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
         planeRenderer = true,
         onARCoreAvailability = { state.blocked = it != null },

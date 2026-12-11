@@ -14,11 +14,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +37,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Debug captures (guide clips): `--ez capture true` hides the system bars, and
+        // `--ez replay_room true` places models in a recorded room instead of the live camera,
+        // for a phone on a stand that sees no floor.
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("capture", false)) hideSystemBarsForCapture()
+        val replayRoom = BuildConfig.DEBUG && intent.getBooleanExtra("replay_room", false)
         setContent {
             MaterialTheme(
                 colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
@@ -41,7 +49,7 @@ class MainActivity : ComponentActivity() {
                 val generation: GenerationViewModel =
                     viewModel(factory = GenerationFactory(cacheDir))
                 val character: CharacterViewModel = viewModel(factory = GenerationFactory(cacheDir))
-                SampleContent(generation, character)
+                SampleContent(generation, character, replayRoom)
             }
         }
     }
@@ -61,8 +69,15 @@ private class GenerationFactory(private val cacheDir: File) : ViewModelProvider.
 }
 
 @Composable
-private fun SampleContent(generation: GenerationViewModel, character: CharacterViewModel) {
+private fun SampleContent(
+    generation: GenerationViewModel,
+    character: CharacterViewModel,
+    replayRoom: Boolean,
+) {
     val state by generation.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var replay by remember { mutableStateOf<File?>(null) }
+    LaunchedEffect(replayRoom) { if (replayRoom) replay = extractReplayRoom(context) }
     var arFile by rememberSaveable { mutableStateOf<String?>(null) }
     var live by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = arFile != null || live) { arFile = null; live = false }
@@ -82,7 +97,7 @@ private fun SampleContent(generation: GenerationViewModel, character: CharacterV
                 }
             } else {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    ArPlacementScreen(file = File(path), onBack = { arFile = null })
+                    ArPlacementScreen(file = File(path), onBack = { arFile = null }, playback = replay)
                 }
             }
         }
