@@ -68,6 +68,8 @@ private class PlacementState {
     var anchor by mutableStateOf<Anchor?>(null)
     var anchorNode: AnchorNode? = null
     var modelNode: ModelNode? = null
+    /** Carries the user's scale, so the model's feet stay on the anchor at any size. */
+    var scaleNode: io.github.sceneview.node.Node? = null
     var scale by mutableFloatStateOf(1f)
     var yaw by mutableFloatStateOf(0f)
     var tracking by mutableStateOf(false)
@@ -79,6 +81,7 @@ private class PlacementState {
         anchor = null
         anchorNode = null
         modelNode = null
+        scaleNode = null
         frame = null
         tracking = false
         scale = 1f
@@ -86,7 +89,7 @@ private class PlacementState {
     }
 
     fun applyScale(value: Float) {
-        modelNode?.scale = Scale(value)
+        scaleNode?.scale = Scale(value)
         scale = value
     }
 }
@@ -246,10 +249,8 @@ private fun PlacementScene(
         onSessionUpdated = { _, frame ->
             state.frame = frame
             state.tracking = frame.camera.trackingState == TrackingState.TRACKING
-            state.modelNode?.let { node ->
-                state.scale = node.scale.x
-                state.yaw = yawDegrees(node.quaternion)
-            }
+            state.scaleNode?.let { node -> state.scale = node.scale.x }
+            state.modelNode?.let { node -> state.yaw = yawDegrees(node.quaternion) }
         },
         onGestureListener =
             rememberOnGestureListener(
@@ -277,20 +278,34 @@ private fun PlacementScene(
                         yawDegrees = state.yaw,
                         intensity = AR_SHADOW_INTENSITY,
                     )
-                    ModelNode(
-                        modelInstance = model,
-                        // Handle the documented recentering (Meshy Retexture docs) by
-                        // moving the bottom-center origin to the anchor without resizing.
-                        centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+                    // centerOrigin is a translation worked out once, for the scale at that time:
+                    // scaling the model itself would lift its feet off the anchor. The pinch
+                    // (and the 25 cm shortcut) scale this parent instead, around the anchor.
+                    Node(
                         isEditable = true,
                         apply = {
-                            state.modelNode = this
-                            // Drag reaches the anchor, which re-anchors on a detected surface.
+                            state.scaleNode = this
                             isPositionEditable = false
-                            isRotationEditable = true
+                            isRotationEditable = false
                             isScaleEditable = true
                         },
-                    )
+                    ) {
+                        ModelNode(
+                            modelInstance = model,
+                            // Handle the documented recentering (Meshy Retexture docs) by
+                            // moving the bottom-center origin to the anchor without resizing.
+                            centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+                            isEditable = true,
+                            apply = {
+                                state.modelNode = this
+                                // Drag reaches the anchor, which re-anchors on a detected
+                                // surface; a pinch bubbles up to the scale node.
+                                isPositionEditable = false
+                                isRotationEditable = true
+                                isScaleEditable = false
+                            },
+                        )
+                    }
                 }
             }
         }
