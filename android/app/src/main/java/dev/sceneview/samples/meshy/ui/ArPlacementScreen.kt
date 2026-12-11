@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -97,7 +98,8 @@ fun ArPlacementScreen(file: File, onBack: () -> Unit, playback: File? = null) {
                 playback = playback,
             )
         }
-        TextButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+        // A tonal pill keeps Back readable over any camera frame, light or dark.
+        FilledTonalButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
             Text("Back")
         }
         // Leave SceneView's permission and availability recovery cards unobstructed.

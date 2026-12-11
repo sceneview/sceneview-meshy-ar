@@ -85,12 +85,13 @@ class ArBenchActivity : ComponentActivity() {
         val unscaledCopy = intent.getBooleanExtra("unscaled_copy", false)
         val mainX = intent.getFloatExtra("main_x", -COMPARE_OFFSET_METERS)
         val copyX = intent.getFloatExtra("copy_x", 0.1f)
+        val copyZ = intent.getFloatExtra("copy_z", 0f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ)
             }
         }
     }
@@ -137,6 +138,7 @@ private fun ArBenchScene(
     unscaledCopy: Boolean = false,
     mainX: Float = -COMPARE_OFFSET_METERS,
     copyX: Float = 0.1f,
+    copyZ: Float = 0f,
 ) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
@@ -225,7 +227,7 @@ private fun ArBenchScene(
                                 BenchModelNode(model = centered, intensity = shadowIntensity) {}
                             }
                             copy?.let { small ->
-                                Node(position = Position(x = copyX)) {
+                                Node(position = Position(x = copyX, z = copyZ)) {
                                     BenchModelNode(model = small, intensity = shadowIntensity) {}
                                 }
                             }
