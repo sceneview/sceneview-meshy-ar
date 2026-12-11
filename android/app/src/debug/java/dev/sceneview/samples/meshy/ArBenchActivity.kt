@@ -79,12 +79,13 @@ class ArBenchActivity : ComponentActivity() {
         val label = intent.getBooleanExtra("label", true)
         val placeY = intent.getFloatExtra("place_y", DEFAULT_PLACE_Y)
         val modelScale = intent.getFloatExtra("model_scale", 1f)
+        val placeAfter = intent.getFloatExtra("place_after", 0f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter)
             }
         }
     }
@@ -99,6 +100,9 @@ private class BenchState {
     var size = IntSize.Zero
     var height = 0f
     var placeY = DEFAULT_PLACE_Y
+    /** Seconds of camera frames to wait before placing, so a capture can pick its view. */
+    var placeAfter = 0f
+    private var firstFrameNanos = 0L
 
     fun update(session: Session, frame: Frame, modelReady: Boolean) {
         val tracking = frame.camera.trackingState == TrackingState.TRACKING
@@ -108,7 +112,9 @@ private class BenchState {
                 plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
                     plane.trackingState == TrackingState.TRACKING
             }
-        if (tracking && modelReady && anchor == null && size.width > 0 && size.height > 0) {
+        if (firstFrameNanos == 0L) firstFrameNanos = frame.timestamp
+        val waited = (frame.timestamp - firstFrameNanos) / 1e9f >= placeAfter
+        if (tracking && waited && modelReady && anchor == null && size.width > 0 && size.height > 0) {
             placeAhead(frame = frame, state = this)
         }
     }
@@ -121,6 +127,7 @@ private fun ArBenchScene(
     compare: Boolean,
     label: Boolean,
     placeY: Float,
+    placeAfter: Float,
     modelScale: Float,
 ) {
     val engine = rememberEngine()
@@ -135,7 +142,10 @@ private fun ArBenchScene(
             null
         }
     val modelsReady = instance != null && (!compare || centered != null)
-    val state = remember { BenchState().also { it.placeY = placeY } }
+    val state = remember { BenchState().also {
+        it.placeY = placeY
+        it.placeAfter = placeAfter
+    } }
     val context = LocalContext.current
     // null while extracting; then the recording, or no file for the live camera.
     var playback by remember { mutableStateOf<Result<File?>?>(null) }
