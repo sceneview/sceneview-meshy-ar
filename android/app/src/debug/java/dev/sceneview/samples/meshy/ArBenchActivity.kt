@@ -90,6 +90,9 @@ class ArBenchActivity : ComponentActivity() {
         val mainZ = intent.getFloatExtra("main_z", 0f)
         // --ef group_z -1.4 moves the whole comparison away from the camera, so a tall model fits.
         val groupZ = intent.getFloatExtra("group_z", 0f)
+        // --ef group_x 0.3 slides the comparison sideways; --ef chair_x 0.8 moves the chair.
+        val groupX = intent.getFloatExtra("group_x", 0f)
+        val chairX = intent.getFloatExtra("chair_x", COMPARE_OFFSET_METERS)
         // --ef fill_lux 30000: the soft key light the sample adds in AR (0 turns it off).
         val fillLux = intent.getFloatExtra("fill_lux", 30_000f)
         setContent {
@@ -97,7 +100,7 @@ class ArBenchActivity : ComponentActivity() {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ, groupZ = groupZ, fillLux = fillLux)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ, groupZ = groupZ, fillLux = fillLux, groupX = groupX, chairX = chairX)
             }
         }
     }
@@ -148,6 +151,8 @@ private fun ArBenchScene(
     mainZ: Float = 0f,
     groupZ: Float = 0f,
     fillLux: Float = 30_000f,
+    groupX: Float = 0f,
+    chairX: Float = COMPARE_OFFSET_METERS,
 ) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
@@ -225,7 +230,7 @@ private fun ArBenchScene(
                                 }
                             }
                         } else {
-                            Node(position = Position(z = groupZ)) {
+                            Node(position = Position(x = groupX, z = groupZ)) {
                                 // Side by side on one anchor: both must stand on the same floor.
                                 Node(position = Position(x = mainX, z = mainZ)) {
                                     instance?.let { model ->
@@ -234,7 +239,7 @@ private fun ArBenchScene(
                                         }
                                     }
                                 }
-                                Node(position = Position(x = COMPARE_OFFSET_METERS)) {
+                                Node(position = Position(x = chairX)) {
                                     BenchModelNode(model = centered, intensity = shadowIntensity) {}
                                 }
                                 copy?.let { small ->
