@@ -1,17 +1,32 @@
 package dev.sceneview.samples.meshy.ui
 
 import android.view.MotionEvent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -44,6 +59,7 @@ import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
@@ -52,6 +68,8 @@ private class PlacementState {
     var anchor by mutableStateOf<Anchor?>(null)
     var anchorNode: AnchorNode? = null
     var modelNode: ModelNode? = null
+    /** Carries the user's scale, so the model's feet stay on the anchor at any size. */
+    var scaleNode: io.github.sceneview.node.Node? = null
     var scale by mutableFloatStateOf(1f)
     var yaw by mutableFloatStateOf(0f)
     var tracking by mutableStateOf(false)
@@ -63,23 +81,33 @@ private class PlacementState {
         anchor = null
         anchorNode = null
         modelNode = null
+        scaleNode = null
         frame = null
         tracking = false
         scale = 1f
         yaw = 0f
     }
 
-    fun resetScale() {
-        modelNode?.scale = Scale(1f)
-        scale = 1f
+    fun applyScale(value: Float) {
+        scaleNode?.scale = Scale(value)
+        scale = value
     }
 }
 
-@Composable
 /**
+ * Full-screen camera with a smoked-glass HUD: Back and the current hint on top, the size and two
+ * size shortcuts in a one-line dock at the bottom. Only the HUD keeps clear of the system bars.
+ *
  * @param playback an ARCore recording to replay instead of the live camera (debug captures only).
+ * @param fillLightLux the soft key light added to ARCore's estimate (see [ArFillLight]).
  */
-fun ArPlacementScreen(file: File, onBack: () -> Unit, playback: File? = null) {
+@Composable
+fun ArPlacementScreen(
+    file: File,
+    onBack: () -> Unit,
+    playback: File? = null,
+    fillLightLux: Float = 30_000f,
+) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
     val loaded =
@@ -96,23 +124,102 @@ fun ArPlacementScreen(file: File, onBack: () -> Unit, playback: File? = null) {
                 instance = instance,
                 state = state,
                 playback = playback,
+                fillLightLux = fillLightLux,
             )
         }
-        // A tonal pill keeps Back readable over any camera frame, light or dark.
-        FilledTonalButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
-            Text("Back")
+        val hud = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+        Row(
+            hud.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CharacterRoundButton("Back", onBack) { HudIcon(HudSymbol.Back) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                StudioPill(hint(loaded = loaded, state = state))
+            }
         }
         // Leave SceneView's permission and availability recovery cards unobstructed.
-        if (!state.blocked && !state.cameraDenied) {
-            Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                PlacementOverlay(loaded = loaded, height = height, state = state)
-            }
+        if (!state.blocked && !state.cameraDenied && height != null) {
+            SizeDock(height = height, state = state, modifier = hud.align(Alignment.BottomCenter).padding(16.dp))
         }
     }
 }
+
+private fun hint(loaded: ModelLoadState, state: PlacementState): String =
+    state.error
+        ?: when (loaded) {
+            is ModelLoadState.Failed -> "Could not display this GLB: ${loaded.error.message}"
+            is ModelLoadState.Loading -> "Loading model…"
+            is ModelLoadState.Ready ->
+                when {
+                    !state.tracking -> "Move slowly to find the floor"
+                    state.anchor == null -> "Scan the floor · tap to place"
+                    else -> "Drag to move · pinch to scale"
+                }
+        }
+
+/**
+ * One line: the size on screen, then two shortcuts. "25 cm" shows the fix for Meshy's size
+ * estimate in one tap (the model shrinks in 260 ms); "100%" puts back the file's size.
+ */
+@Composable
+private fun SizeDock(height: Float, state: PlacementState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val animation = remember { Animatable(1f) }
+    fun scaleTo(target: Float) {
+        scope.launch {
+            animation.snapTo(state.scale)
+            animation.animateTo(target, tween(260)) { state.applyScale(value) }
+        }
+    }
+    val placed = state.anchor != null
+    val size =
+        if (abs(state.scale - 1f) < .005f) String.format(Locale.US, "Est. %.2f m · 100%%", height)
+        else String.format(Locale.US, "%.2f m · %d%%", height * state.scale, (state.scale * 100).roundToInt())
+    Row(
+        modifier.fillMaxWidth().glass(.78f, RoundedCornerShape(24.dp)).heightIn(min = 56.dp)
+            .padding(start = 18.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            size,
+            color = StudioText,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        val small = TARGET_HEIGHT_METERS / height
+        DockChip("25 cm", selected = abs(state.scale - small) < .005f, enabled = placed) { scaleTo(small) }
+        DockChip("100%", selected = false, enabled = placed && abs(state.scale - 1f) >= .005f) { scaleTo(1f) }
+    }
+}
+
+@Composable
+private fun DockChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(CircleShape)
+            .background(if (selected) StudioAccent else StudioSurface)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 40.dp)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = StudioText.copy(alpha = if (enabled || selected) 1f else .45f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+    }
+}
+
+/** The size the guide's astronaut is meant to have: a 25 cm desk figure. */
+private const val TARGET_HEIGHT_METERS = .25f
 
 @Composable
 private fun PlacementScene(
@@ -121,6 +228,7 @@ private fun PlacementScene(
     instance: ModelInstance?,
     state: PlacementState,
     playback: File?,
+    fillLightLux: Float,
 ) {
     ARSceneView(
         modifier = Modifier.fillMaxSize(),
@@ -128,7 +236,9 @@ private fun PlacementScene(
         modelLoader = loader,
         playbackDataset = playback,
         planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
-        planeRenderer = true,
+        // The plane dots guide the first tap, then leave: the floor and the contact shadow are
+        // enough, and a dotted carpet under the boots reads as a debug view.
+        planeRenderer = state.anchor == null,
         onARCoreAvailability = { state.blocked = it != null },
         onCameraPermissionStateChanged = { state.cameraDenied = it != null },
         onSessionCreated = { state.resetSession() },
@@ -139,10 +249,8 @@ private fun PlacementScene(
         onSessionUpdated = { _, frame ->
             state.frame = frame
             state.tracking = frame.camera.trackingState == TrackingState.TRACKING
-            state.modelNode?.let { node ->
-                state.scale = node.scale.x
-                state.yaw = yawDegrees(node.quaternion)
-            }
+            state.scaleNode?.let { node -> state.scale = node.scale.x }
+            state.modelNode?.let { node -> state.yaw = yawDegrees(node.quaternion) }
         },
         onGestureListener =
             rememberOnGestureListener(
@@ -151,6 +259,7 @@ private fun PlacementScene(
                 }
             ),
     ) {
+        ArFillLight(fillLightLux)
         state.anchor?.let { anchor ->
             AnchorNode(
                 anchor = anchor,
@@ -169,20 +278,34 @@ private fun PlacementScene(
                         yawDegrees = state.yaw,
                         intensity = AR_SHADOW_INTENSITY,
                     )
-                    ModelNode(
-                        modelInstance = model,
-                        // Handle the documented recentering (Meshy Retexture docs) by
-                        // moving the bottom-center origin to the anchor without resizing.
-                        centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+                    // centerOrigin is a translation worked out once, for the scale at that time:
+                    // scaling the model itself would lift its feet off the anchor. The pinch
+                    // (and the 25 cm shortcut) scale this parent instead, around the anchor.
+                    Node(
                         isEditable = true,
                         apply = {
-                            state.modelNode = this
-                            // Drag reaches the anchor, which re-anchors on a detected surface.
+                            state.scaleNode = this
                             isPositionEditable = false
-                            isRotationEditable = true
+                            isRotationEditable = false
                             isScaleEditable = true
                         },
-                    )
+                    ) {
+                        ModelNode(
+                            modelInstance = model,
+                            // Handle the documented recentering (Meshy Retexture docs) by
+                            // moving the bottom-center origin to the anchor without resizing.
+                            centerOrigin = Position(x = 0f, y = -1f, z = 0f),
+                            isEditable = true,
+                            apply = {
+                                state.modelNode = this
+                                // Drag reaches the anchor, which re-anchors on a detected
+                                // surface; a pinch bubbles up to the scale node.
+                                isPositionEditable = false
+                                isRotationEditable = true
+                                isScaleEditable = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -213,38 +336,4 @@ private fun placeAtTap(event: MotionEvent, state: PlacementState) {
             state.error = null
         }
         .onFailure { state.error = "Could not anchor here. Scan the surface and try again." }
-}
-
-@Composable
-private fun PlacementOverlay(loaded: ModelLoadState, height: Float?, state: PlacementState) {
-    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        when (loaded) {
-            is ModelLoadState.Failed -> Text("Could not display this GLB: ${loaded.error.message}")
-            is ModelLoadState.Loading -> Text("Loading model…")
-            is ModelLoadState.Ready -> {
-                Text(
-                    when {
-                        !state.tracking -> "Move slowly to find a surface and restore tracking."
-                        state.anchor == null -> "Scan a horizontal surface, then tap to place."
-                        else ->
-                            "Drag to move · twist to rotate · pinch to scale. Tap to move again."
-                    }
-                )
-                height?.let {
-                    Text(
-                        String.format(
-                            Locale.US,
-                            "Estimated height: %.2f m · Scale: %d%%",
-                            it * state.scale,
-                            (state.scale * 100).roundToInt(),
-                        )
-                    )
-                }
-                if (state.anchor != null) {
-                    TextButton(onClick = state::resetScale) { Text("Reset scale") }
-                }
-            }
-        }
-        state.error?.let { Text(text = it, color = MaterialTheme.colorScheme.error) }
-    }
 }

@@ -104,6 +104,17 @@ class GenerationViewModel(private val client: MeshyClient, private val cacheDir:
         }
     }
 
+    /**
+     * Debug captures only: shows a GLB generated earlier as a finished preview or textured
+     * model, so a new debug build can film the same model without paying for it again.
+     */
+    internal fun showCached(file: File, textured: Boolean, prompt: String) {
+        job?.cancel()
+        mutableState.value =
+            if (textured) GenerationState.Ready(glbFile = file)
+            else GenerationState.PreviewReady(previewFile = file, previewId = "cached", texturePrompt = prompt)
+    }
+
     /** Discarding a completed preview spends no additional credits. */
     fun discard() {
         if (mutableState.value is GenerationState.PreviewReady) cancel()

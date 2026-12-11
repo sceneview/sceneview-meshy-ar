@@ -175,7 +175,7 @@ internal fun Modifier.glass(alpha: Float, shape: androidx.compose.ui.graphics.Sh
     clip(shape).background(Glass.copy(alpha = alpha)).border(1.dp, GlassBorder, shape)
 
 @Composable
-private fun CharacterRoundButton(
+internal fun CharacterRoundButton(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
@@ -191,10 +191,10 @@ private fun CharacterRoundButton(
     }
 }
 
-private enum class HudSymbol { Back, Recenter, Send }
+internal enum class HudSymbol { Back, Recenter, Send }
 
 @Composable
-private fun HudIcon(symbol: HudSymbol) {
+internal fun HudIcon(symbol: HudSymbol) {
     Canvas(Modifier.size(20.dp)) {
         val stroke = 1.8.dp.toPx()
         fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
