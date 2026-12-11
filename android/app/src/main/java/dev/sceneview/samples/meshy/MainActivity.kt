@@ -45,13 +45,23 @@ class MainActivity : ComponentActivity() {
         // `--ef fill_lux 30000` tunes the AR fill light on the bench without a rebuild.
         val fillLux =
             if (BuildConfig.DEBUG) intent.getFloatExtra("fill_lux", DEFAULT_FILL_LUX) else DEFAULT_FILL_LUX
+        // `--es cached_glb <path> --ez cached_textured true --es cached_prompt "…"` reopens a model
+        // generated earlier, for captures that must not pay for a second generation.
+        val cached =
+            if (BuildConfig.DEBUG) intent.getStringExtra("cached_glb")?.let { path ->
+                CachedModel(
+                    file = File(path),
+                    textured = intent.getBooleanExtra("cached_textured", true),
+                    prompt = intent.getStringExtra("cached_prompt").orEmpty(),
+                )
+            } else null
         setContent {
             // One dark studio look in both system themes: the guide's screens are its stage.
             MaterialTheme(colorScheme = StudioColorScheme) {
                 val generation: GenerationViewModel =
                     viewModel(factory = GenerationFactory(cacheDir))
                 val character: CharacterViewModel = viewModel(factory = GenerationFactory(cacheDir))
-                SampleContent(generation, character, replayRoom, guide1, fillLux)
+                SampleContent(generation, character, replayRoom, guide1, fillLux, cached)
             }
         }
     }
@@ -77,6 +87,7 @@ private fun SampleContent(
     replayRoom: Boolean,
     guide1: Boolean,
     fillLux: Float,
+    cached: CachedModel?,
 ) {
     val state by generation.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -85,6 +96,12 @@ private fun SampleContent(
     var arFile by rememberSaveable { mutableStateOf<String?>(null) }
     // Held here, above the screens, so the prompt is still there after a trip to AR.
     var prompt by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(cached) {
+        cached?.let {
+            prompt = it.prompt
+            generation.showCached(file = it.file, textured = it.textured, prompt = it.prompt)
+        }
+    }
     var live by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = arFile != null || live) { arFile = null; live = false }
     Surface(Modifier.fillMaxSize()) {
@@ -119,3 +136,5 @@ private fun SampleContent(
 
 /** A soft key light on the model in AR, so a dim room doesn't turn glossy paint black. */
 private const val DEFAULT_FILL_LUX = 30_000f
+
+private data class CachedModel(val file: File, val textured: Boolean, val prompt: String)

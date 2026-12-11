@@ -200,7 +200,7 @@ private fun Stage(
     val shape = RoundedCornerShape(24.dp)
     Box(
         Modifier.fillMaxWidth()
-            .height(380.dp)
+            .height(420.dp)
             .clip(shape)
             .background(StudioStageBrush)
             .border(1.dp, StudioHairline, shape)
@@ -223,7 +223,8 @@ private fun Stage(
                 state is GenerationState.PreviewReady -> "Untextured mesh · " + estimate(height)
                 else -> null
             }
-        pill?.let { StudioPill(it, Modifier.align(Alignment.BottomStart).padding(14.dp)) }
+        // Top left, like the progress pill: the boots and their shadow stay clear.
+        pill?.let { StudioPill(it, Modifier.align(Alignment.TopStart).padding(14.dp)) }
     }
 }
 
