@@ -80,12 +80,17 @@ class ArBenchActivity : ComponentActivity() {
         val placeY = intent.getFloatExtra("place_y", DEFAULT_PLACE_Y)
         val modelScale = intent.getFloatExtra("model_scale", 1f)
         val placeAfter = intent.getFloatExtra("place_after", 0f)
+        // A comparison in one frame: the same model again at its file size, between the scaled
+        // model and the chair, so both sizes share one anchor and one camera angle.
+        val unscaledCopy = intent.getBooleanExtra("unscaled_copy", false)
+        val mainX = intent.getFloatExtra("main_x", -COMPARE_OFFSET_METERS)
+        val copyX = intent.getFloatExtra("copy_x", 0.1f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX)
             }
         }
     }
@@ -129,6 +134,9 @@ private fun ArBenchScene(
     placeY: Float,
     placeAfter: Float,
     modelScale: Float,
+    unscaledCopy: Boolean = false,
+    mainX: Float = -COMPARE_OFFSET_METERS,
+    copyX: Float = 0.1f,
 ) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
@@ -141,7 +149,15 @@ private fun ArBenchScene(
         } else {
             null
         }
-    val modelsReady = instance != null && (!compare || centered != null)
+    val copy =
+        if (compare && unscaledCopy) {
+            val again = rememberModelLoadState(modelLoader = loader, fileLocation = model)
+            (again as? ModelLoadState.Ready)?.instance
+        } else {
+            null
+        }
+    val modelsReady =
+        instance != null && (!compare || centered != null) && (!unscaledCopy || copy != null)
     val state = remember { BenchState().also {
         it.placeY = placeY
         it.placeAfter = placeAfter
@@ -198,7 +214,7 @@ private fun ArBenchScene(
                             }
                         } else {
                             // Side by side on one anchor: both must stand on the same floor.
-                            Node(position = Position(x = -COMPARE_OFFSET_METERS)) {
+                            Node(position = Position(x = mainX)) {
                                 instance?.let { model ->
                                     BenchModelNode(model = model, intensity = shadowIntensity, scale = modelScale) {
                                         state.attached = true
@@ -207,6 +223,11 @@ private fun ArBenchScene(
                             }
                             Node(position = Position(x = COMPARE_OFFSET_METERS)) {
                                 BenchModelNode(model = centered, intensity = shadowIntensity) {}
+                            }
+                            copy?.let { small ->
+                                Node(position = Position(x = copyX)) {
+                                    BenchModelNode(model = small, intensity = shadowIntensity) {}
+                                }
                             }
                         }
                     }
