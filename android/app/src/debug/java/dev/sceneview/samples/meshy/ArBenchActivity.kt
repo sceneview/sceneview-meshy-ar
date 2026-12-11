@@ -87,12 +87,14 @@ class ArBenchActivity : ComponentActivity() {
         val copyX = intent.getFloatExtra("copy_x", 0.1f)
         val copyZ = intent.getFloatExtra("copy_z", 0f)
         val mainZ = intent.getFloatExtra("main_z", 0f)
+        // --ef group_z -1.4 moves the whole comparison away from the camera, so a tall model fits.
+        val groupZ = intent.getFloatExtra("group_z", 0f)
         setContent {
             MaterialTheme {
                 if (live) LiveBenchScene(character = intent.getStringExtra("character") ?: "bench/astronaut-character.glb",
                     // --ez scripted false: drive the replayed room by hand, e.g. to film a clip.
                     scripted = intent.getBooleanExtra("scripted", true),
-                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ)
+                    wallClock = intent.getBooleanExtra("wall_clock", true), onBack = { finish() }) else ArBenchScene(model = model, shadowIntensity = shadow, compare = compare, label = label, placeY = placeY, modelScale = modelScale, placeAfter = placeAfter, unscaledCopy = unscaledCopy, mainX = mainX, copyX = copyX, copyZ = copyZ, mainZ = mainZ, groupZ = groupZ)
             }
         }
     }
@@ -141,6 +143,7 @@ private fun ArBenchScene(
     copyX: Float = 0.1f,
     copyZ: Float = 0f,
     mainZ: Float = 0f,
+    groupZ: Float = 0f,
 ) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
@@ -217,20 +220,22 @@ private fun ArBenchScene(
                                 }
                             }
                         } else {
-                            // Side by side on one anchor: both must stand on the same floor.
-                            Node(position = Position(x = mainX, z = mainZ)) {
-                                instance?.let { model ->
-                                    BenchModelNode(model = model, intensity = shadowIntensity, scale = modelScale) {
-                                        state.attached = true
+                            Node(position = Position(z = groupZ)) {
+                                // Side by side on one anchor: both must stand on the same floor.
+                                Node(position = Position(x = mainX, z = mainZ)) {
+                                    instance?.let { model ->
+                                        BenchModelNode(model = model, intensity = shadowIntensity, scale = modelScale) {
+                                            state.attached = true
+                                        }
                                     }
                                 }
-                            }
-                            Node(position = Position(x = COMPARE_OFFSET_METERS)) {
-                                BenchModelNode(model = centered, intensity = shadowIntensity) {}
-                            }
-                            copy?.let { small ->
-                                Node(position = Position(x = copyX, z = copyZ)) {
-                                    BenchModelNode(model = small, intensity = shadowIntensity) {}
+                                Node(position = Position(x = COMPARE_OFFSET_METERS)) {
+                                    BenchModelNode(model = centered, intensity = shadowIntensity) {}
+                                }
+                                copy?.let { small ->
+                                    Node(position = Position(x = copyX, z = copyZ)) {
+                                        BenchModelNode(model = small, intensity = shadowIntensity) {}
+                                    }
                                 }
                             }
                         }
